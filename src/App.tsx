@@ -7,24 +7,19 @@ import { StableText } from './components/StableText';
 import { JwtTool } from './components/jwt/JwtTool';
 import { SITE_COPY } from './i18n/copy';
 import {
+  parseLocale,
   persistLocale,
   resolveInitialLocale,
   syncDocumentMeta,
   type Locale,
 } from './i18n/locale';
+import { getPageSeo, normalizeRoutePath } from './seo/site';
 import { TOOL_REGISTRY, findToolByPath } from './tools/registry';
-
-function normalizePathname(raw: string): string {
-  if (!raw || raw === '/') {
-    return '/';
-  }
-  return raw.replace(/\/+$/, '') || '/';
-}
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>(resolveInitialLocale);
   const [pathname, setPathname] = useState<string>(() =>
-    typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/',
+    typeof window !== 'undefined' ? normalizeRoutePath(window.location.pathname) : '/',
   );
 
   const copy = SITE_COPY[locale];
@@ -32,29 +27,32 @@ export default function App() {
 
   useEffect(() => {
     function handlePopState() {
-      setPathname(normalizePathname(window.location.pathname));
+      setPathname(normalizeRoutePath(window.location.pathname));
+      const queryLang = parseLocale(
+        new URLSearchParams(window.location.search).get('lang'),
+      );
+      if (queryLang) {
+        setLocale(queryLang);
+      }
     }
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   useEffect(() => {
-    if (activeTool) {
-      syncDocumentMeta(
-        copy.htmlLang,
-        activeTool.metaTitle[locale],
-        activeTool.metaDescription[locale],
-      );
-    } else if (pathname === '/') {
-      syncDocumentMeta(copy.htmlLang, copy.siteTitle, copy.siteDescription);
-    } else {
-      syncDocumentMeta(
-        copy.htmlLang,
-        `404 — tools.fogapps.com`,
-        copy.notFound.description,
-      );
-    }
-  }, [activeTool, copy.htmlLang, copy.notFound.description, copy.siteDescription, copy.siteTitle, locale, pathname]);
+    const seo = getPageSeo(pathname, locale);
+    syncDocumentMeta({
+      htmlLang: copy.htmlLang,
+      title: seo.title,
+      description: seo.description,
+      canonicalUrl: seo.canonicalUrl,
+      ogTitle: seo.ogTitle,
+      ogDescription: seo.ogDescription,
+      twitterTitle: seo.twitterTitle,
+      twitterDescription: seo.twitterDescription,
+      robots: seo.robots,
+    });
+  }, [copy.htmlLang, locale, pathname]);
 
   function handleLocaleChange(nextLocale: Locale) {
     if (nextLocale === locale) return;
@@ -63,7 +61,7 @@ export default function App() {
   }
 
   function navigate(targetPath: string) {
-    const normalized = normalizePathname(targetPath);
+    const normalized = normalizeRoutePath(targetPath);
     if (normalized === pathname) return;
     const url = new URL(window.location.href);
     url.pathname = normalized;

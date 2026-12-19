@@ -87,25 +87,68 @@ export function persistLocale(locale: Locale): void {
   }
 }
 
-export function syncDocumentMeta(
-  htmlLang: string,
-  title: string,
-  description: string,
-): void {
+export interface DocumentMetaUpdate {
+  htmlLang: string;
+  title: string;
+  description: string;
+  canonicalUrl: string | null;
+  ogTitle?: string;
+  ogDescription?: string;
+  twitterTitle?: string;
+  twitterDescription?: string;
+  robots?: string | null;
+}
+
+function upsertMeta(attr: 'name' | 'property', key: string, content: string): void {
+  let el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.content = content;
+}
+
+function removeMeta(attr: 'name' | 'property', key: string): void {
+  const el = document.querySelector(`meta[${attr}="${key}"]`);
+  if (el) {
+    el.remove();
+  }
+}
+
+export function syncDocumentMeta(meta: DocumentMetaUpdate): void {
   if (typeof document === 'undefined') {
     return;
   }
 
-  document.documentElement.lang = htmlLang;
-  document.title = title;
+  document.documentElement.lang = meta.htmlLang;
+  document.title = meta.title;
 
-  let metaDescription = document.querySelector<HTMLMetaElement>(
-    'meta[name="description"]',
-  );
-  if (!metaDescription) {
-    metaDescription = document.createElement('meta');
-    metaDescription.name = 'description';
-    document.head.appendChild(metaDescription);
+  upsertMeta('name', 'description', meta.description);
+  upsertMeta('property', 'og:title', meta.ogTitle ?? meta.title);
+  upsertMeta('property', 'og:description', meta.ogDescription ?? meta.description);
+  upsertMeta('name', 'twitter:title', meta.twitterTitle ?? meta.title);
+  upsertMeta('name', 'twitter:description', meta.twitterDescription ?? meta.description);
+
+  const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (meta.canonicalUrl) {
+    if (canonicalEl) {
+      canonicalEl.href = meta.canonicalUrl;
+    } else {
+      const created = document.createElement('link');
+      created.rel = 'canonical';
+      created.href = meta.canonicalUrl;
+      document.head.appendChild(created);
+    }
+    upsertMeta('property', 'og:url', meta.canonicalUrl);
+  } else {
+    canonicalEl?.remove();
+    removeMeta('property', 'og:url');
   }
-  metaDescription.content = description;
+
+  if (meta.robots) {
+    upsertMeta('name', 'robots', meta.robots);
+  } else {
+    removeMeta('name', 'robots');
+  }
 }
