@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-mist: #f2f4f1;
+  --color-mist-panel: #f7f9f6;
+  --color-mint: #6ee7b7;
+  --color-mint-hover: #53e2a7;
+  --color-mint-soft: #e2f8f0;
+  --color-sky: #7dd3fc;
+  --color-sky-soft: #e6f6fe;
+  --color-tangerine: #ffb067;
+  --color-tangerine-soft: #fff0e0;
+  --color-lavender: #c4b5fd;
+  --color-lavender-soft: #f1edfe;
+  --color-rose-soft: #fee2e2;
+  --color-ink: #111111;
+  --color-ink-muted: #4b524d;
+  --color-ink-subtle: #6e7570;
+
+  --font-sans:
+    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui,
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-mist);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    scrollbar-gutter: stable;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-mist);
+    color: var(--color-ink);
+  }
+
+  ::selection {
+    background-color: var(--color-mint);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+}
+
+.dot-grid-canvas {
+  background-color: var(--color-mist);
+  background-image: radial-gradient(rgba(17, 17, 17, 0.085) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Tactile Neo-Brutalist buttons & cards matching fogapps.com */
+.neo-btn {
+  border: 2px solid #111111;
+  box-shadow: 3px 3px 0 #111111;
+  transition:
+    transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 120ms ease;
+}
+
+.neo-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.neo-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #111111;
+}
+
+.neo-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.neo-btn-sm {
+  border: 2px solid #111111;
+  box-shadow: 2px 2px 0 #111111;
+  transition:
+    transform 80ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 80ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 120ms ease;
+}
+
+.neo-btn-sm:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #111111;
+}
+
+.neo-btn-sm:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #111111;
+}
+
+.neo-hero-card {
+  border: 2.5px solid #111111;
+  box-shadow: 6px 6px 0 #111111;
+}
+
+.neo-panel {
+  border: 2px solid #111111;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.neo-bento-card {
+  border: 2px solid #111111;
+  box-shadow: 4px 4px 0 #111111;
+  transition:
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.neo-bento-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #111111;
+}
+
+.neo-input {
+  border: 2px solid #111111;
+  background-color: #ffffff;
+  color: var(--color-ink);
+  transition: box-shadow 100ms ease, background-color 120ms ease;
+}
+
+.neo-input:focus {
+  outline: none;
+  box-shadow: 3px 3px 0 #111111;
+}
+
+/* Crisp initial load reveal without layout shift on toggle */
+@keyframes card-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card-reveal {
+  animation: card-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-reveal {
+    animation: none !important;
+  }
+
+  .neo-btn,
+  .neo-btn-sm,
+  .neo-bento-card {
+    transition: none !important;
+  }
+
+  .neo-bento-card:hover {
+    transform: none !important;
+    box-shadow: 4px 4px 0 #111111 !important;
+  }
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tools.fogapps.com — Local-Only Developer Tools</title>
+    <meta
+      name="description"
+      content="Fast, browser-local developer utilities by Wh1isper: RFC 4648 Base64 workbench and RFC-compliant JWT &amp; JOSE debugger, signer, JWE encryptor, and JWK studio. Zero server calls."
+    />
+    <meta name="author" content="Wh1isper" />
+    <meta name="theme-color" content="#F2F4F1" />
+    <link rel="canonical" href="https://tools.fogapps.com/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tools.fogapps.com/" />
+    <meta property="og:site_name" content="tools.fogapps.com" />
+    <meta property="og:title" content="tools.fogapps.com — Local-Only Developer Tools" />
+    <meta
+      property="og:description"
+      content="Browser-local RFC 4648 Base64 workbench and full JWT/JWS/JWE/JWK studio powered by Web Crypto. Your keys and payloads never leave your browser."
+    />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="tools.fogapps.com — Local-Only Developer Tools" />
+    <meta
+      name="twitter:description"
+      content="Local-only Base64 and JWT/JOSE developer workbenches by Wh1isper."
+    />
+
+    <script>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var q = (params.get('lang') || '').trim().toLowerCase();
+          var stored = window.localStorage.getItem('fogapps:lang');
+          var lang = null;
+          if (q === 'zh' || q.startsWith('zh-')) lang = 'zh';
+          else if (q === 'en' || q.startsWith('en-')) lang = 'en';
+          else if (stored === 'zh' || stored === 'en') lang = stored;
+          else {
+            var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+            lang = nav.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+          }
+          document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+        } catch (_) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

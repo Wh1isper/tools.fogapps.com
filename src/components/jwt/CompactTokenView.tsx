@@ -1,0 +1,87 @@
+import { t } from '../../i18n/copy';
+import type { Locale } from '../../i18n/locale';
+
+interface CompactTokenViewProps {
+  token: string;
+  locale: Locale;
+}
+
+export function CompactTokenView({ token, locale }: CompactTokenViewProps) {
+  const trimmed = token.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const parts = trimmed.split('.');
+  if (parts.length !== 3 && parts.length !== 5) {
+    return null;
+  }
+
+  if (parts.length === 3) {
+    const [header, payload, signature] = parts;
+    return (
+      <div className="border-2 border-ink bg-mist-panel p-3.5">
+        <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[11px] font-extrabold">
+          <span className="border-[1.5px] border-ink bg-tangerine px-2 py-0.5 text-ink">
+            {t(locale, 'Header', '头部 Header')}
+          </span>
+          <span className="border-[1.5px] border-ink bg-mint px-2 py-0.5 text-ink">
+            {t(locale, 'Payload', '载荷 Payload')}
+          </span>
+          <span className="border-[1.5px] border-ink bg-sky px-2 py-0.5 text-ink">
+            {t(locale, 'Signature', '签名 Signature')}
+          </span>
+        </div>
+        <div className="font-mono text-xs leading-6 break-all">
+          <span className="bg-tangerine-soft px-0.5 font-semibold text-ink underline decoration-tangerine decoration-2 underline-offset-2">
+            {header}
+          </span>
+          <span className="px-0.5 font-black text-ink">.</span>
+          <span className="bg-mint-soft px-0.5 font-semibold text-ink underline decoration-mint decoration-2 underline-offset-2">
+            {payload}
+          </span>
+          <span className="px-0.5 font-black text-ink">.</span>
+          <span className="bg-sky-soft px-0.5 font-semibold text-ink underline decoration-sky decoration-2 underline-offset-2">
+            {signature || t(locale, '<empty>', '<空>')}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const [header, encryptedKey, iv, ciphertext, tag] = parts;
+  return (
+    <div className="border-2 border-ink bg-mist-panel p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] font-extrabold">
+        <span className="border-[1.5px] border-ink bg-tangerine px-1.5 py-0.5 text-ink">
+          1. Header
+        </span>
+        <span className="border-[1.5px] border-ink bg-lavender px-1.5 py-0.5 text-ink">
+          2. Encrypted Key
+        </span>
+        <span className="border-[1.5px] border-ink bg-sky px-1.5 py-0.5 text-ink">
+          3. IV
+        </span>
+        <span className="border-[1.5px] border-ink bg-mint px-1.5 py-0.5 text-ink">
+          4. Ciphertext
+        </span>
+        <span className="border-[1.5px] border-ink bg-white px-1.5 py-0.5 text-ink">
+          5. Auth Tag
+        </span>
+      </div>
+      <div className="font-mono text-xs leading-6 break-all">
+        <span className="bg-tangerine-soft px-0.5 font-semibold text-ink">{header}</span>
+        <span className="px-0.5 font-black text-ink">.</span>
+        <span className="bg-lavender-soft px-0.5 font-semibold text-ink">
+          {encryptedKey || '∅'}
+        </span>
+        <span className="px-0.5 font-black text-ink">.</span>
+        <span className="bg-sky-soft px-0.5 font-semibold text-ink">{iv || '∅'}</span>
+        <span className="px-0.5 font-black text-ink">.</span>
+        <span className="bg-mint-soft px-0.5 font-semibold text-ink">{ciphertext}</span>
+        <span className="px-0.5 font-black text-ink">.</span>
+        <span className="bg-white px-0.5 font-semibold text-ink">{tag}</span>
+      </div>
+    </div>
+  );
+}

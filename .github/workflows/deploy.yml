@@ -1,0 +1,81 @@
+name: Deploy tools.fogapps.com
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-tools-fogapps-com
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Verify and deploy static assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Deploy to Cloudflare Workers Static Assets
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Smoke test live endpoints
+        run: |
+          set -euo pipefail
+
+          check_url() {
+            local url="$1"
+            local body_file
+            body_file="$(mktemp)"
+            local status
+            status="$(
+              curl --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
+                --output "$body_file" --write-out '%{http_code}' \
+                "$url"
+            )"
+            if [ "$status" != "200" ]; then
+              echo "Expected HTTP 200 from $url, got $status"
+              rm -f "$body_file"
+              exit 1
+            fi
+            if ! grep -q 'tools.fogapps.com' "$body_file"; then
+              echo "Expected 'tools.fogapps.com' marker in response from $url"
+              rm -f "$body_file"
+              exit 1
+            fi
+            rm -f "$body_file"
+            echo "OK $status $url"
+          }
+
+          check_url "https://tools.fogapps.com/"
+          check_url "https://tools.fogapps.com/base64"
+          check_url "https://tools.fogapps.com/jwt"
