@@ -1,10 +1,8 @@
-import { useEffect, useState, type MouseEvent } from 'react';
-import { Base64Tool } from './components/Base64Tool';
+import { Suspense, useEffect, useState, type MouseEvent } from 'react';
 import { HubPage } from './components/HubPage';
 import { PixelFogEmblem, PixelShieldIcon } from './components/Icons';
 import { NotFoundPage } from './components/NotFoundPage';
 import { StableText } from './components/StableText';
-import { JwtTool } from './components/jwt/JwtTool';
 import { SITE_COPY } from './i18n/copy';
 import {
   parseLocale,
@@ -14,7 +12,8 @@ import {
   type Locale,
 } from './i18n/locale';
 import { getPageSeo, normalizeRoutePath } from './seo/site';
-import { TOOL_REGISTRY, findToolByPath } from './tools/registry';
+import { CATEGORY_LABELS, TOOL_REGISTRY, findToolByPath } from './tools/registry';
+import { TOOL_VIEWS } from './tools/views';
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>(resolveInitialLocale);
@@ -24,13 +23,12 @@ export default function App() {
 
   const copy = SITE_COPY[locale];
   const activeTool = findToolByPath(pathname);
+  const ActiveView = activeTool ? TOOL_VIEWS[activeTool.id] : null;
 
   useEffect(() => {
     function handlePopState() {
       setPathname(normalizeRoutePath(window.location.pathname));
-      const queryLang = parseLocale(
-        new URLSearchParams(window.location.search).get('lang'),
-      );
+      const queryLang = parseLocale(new URLSearchParams(window.location.search).get('lang'));
       if (queryLang) {
         setLocale(queryLang);
       }
@@ -118,63 +116,34 @@ export default function App() {
             </a>
           </div>
 
-          {/* Center: Quick Nav Tabs */}
+          {/* Compact native select remains keyboard-accessible at every viewport size. */}
           <nav
             aria-label={locale === 'zh' ? '工具导航' : 'Tool navigation'}
-            className="order-3 flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 sm:order-2 sm:w-auto sm:pb-0"
+            className="order-3 w-full sm:order-2 sm:w-auto"
           >
-            <a
-              href="/"
-              data-testid="nav-hub"
-              onClick={(e) => handleSpaLinkClick(e, '/')}
-              aria-current={pathname === '/' ? 'page' : undefined}
-              className={`inline-flex h-8 shrink-0 items-center border-2 border-ink px-3 text-xs font-extrabold no-underline transition-colors ${
-                pathname === '/'
-                  ? 'bg-ink text-white shadow-[2px_2px_0_#6EE7B7]'
-                  : 'bg-white text-ink hover:bg-mist-panel'
-              }`}
+            <label className="sr-only" htmlFor="tool-navigation">
+              {locale === 'zh' ? '选择工具' : 'Choose a tool'}
+            </label>
+            <select
+              id="tool-navigation"
+              value={activeTool?.path ?? '/'}
+              onChange={(e) => navigate(e.target.value)}
+              className="neo-input h-9 w-full max-w-full px-2 text-sm font-bold sm:w-56"
             >
-              <StableText
-                locale={locale}
-                className="inline-grid place-items-center whitespace-nowrap"
-                en={SITE_COPY.en.nav.allTools}
-                zh={SITE_COPY.zh.nav.allTools}
-              />
-            </a>
-
-            {TOOL_REGISTRY.map((tool) => {
-              const isCurrent = pathname === tool.path;
-              const activeBg =
-                tool.accent === 'mint'
-                  ? 'bg-mint text-ink'
-                  : tool.accent === 'sky'
-                    ? 'bg-sky text-ink'
-                    : 'bg-tangerine text-ink';
-              return (
-                <a
-                  key={tool.id}
-                  href={tool.path}
-                  data-testid={`nav-${tool.id}`}
-                  onClick={(e) => handleSpaLinkClick(e, tool.path)}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 border-2 border-ink px-3 font-mono text-xs font-extrabold no-underline transition-colors ${
-                    isCurrent
-                      ? `${activeBg} shadow-[2px_2px_0_#111111]`
-                      : 'bg-white text-ink hover:bg-mist-panel'
-                  }`}
-                >
-                  <span lang="en" className="text-[10px] opacity-70">
-                    {tool.index}
-                  </span>
-                  <StableText
-                    locale={locale}
-                    className="inline-grid place-items-center whitespace-nowrap"
-                    en={tool.navLabel.en}
-                    zh={tool.navLabel.zh}
-                  />
-                </a>
-              );
-            })}
+              <option value="/">{locale === 'zh' ? '全部工具' : 'All tools'}</option>
+              {Object.entries(CATEGORY_LABELS).map(([key, label]) => {
+                const tools = TOOL_REGISTRY.filter((tool) => tool.category === key);
+                return tools.length ? (
+                  <optgroup key={key} label={label[locale]}>
+                    {tools.map((tool) => (
+                      <option key={tool.id} value={tool.path}>
+                        {tool.navLabel[locale]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null;
+              })}
+            </select>
           </nav>
 
           {/* Right: Local Only Badge + Language Switch */}
@@ -232,8 +201,11 @@ export default function App() {
         className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
       >
         {pathname === '/' && <HubPage locale={locale} onNavigate={navigate} />}
-        {pathname === '/base64' && <Base64Tool locale={locale} />}
-        {pathname === '/jwt' && <JwtTool locale={locale} />}
+        {ActiveView && (
+          <Suspense fallback={<p role="status">{locale === 'zh' ? '加载中…' : 'Loading…'}</p>}>
+            <ActiveView locale={locale} />
+          </Suspense>
+        )}
         {pathname !== '/' && !activeTool && (
           <NotFoundPage locale={locale} pathname={pathname} onNavigate={navigate} />
         )}

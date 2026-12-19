@@ -17,9 +17,20 @@
     "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm verify:dist"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
+    "@lezer/python": "^1.1.22",
+    "@zenmux/rosetta-ai": "1.0.44",
+    "cron-parser": "^5.10.7",
+    "diff": "^9.0.0",
     "jose": "^6.0.12",
+    "js-tiktoken": "^1.0.21",
+    "nanoid": "^6.0.2",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "smol-toml": "^1.9.1",
+    "ulid": "^3.0.2",
+    "uuid": "^14.0.3",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",

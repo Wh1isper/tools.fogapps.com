@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { TOOL_REGISTRY } from '../tools/registry';
 import {
   SITE_ORIGIN,
   SITEMAP_URL,
@@ -12,19 +13,30 @@ import {
   renderRouteHtml,
 } from './site';
 
-const TEMPLATE_HTML = fs.readFileSync(
-  path.resolve(process.cwd(), 'index.html'),
-  'utf8',
-);
+const TEMPLATE_HTML = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
 
 describe('SEO site metadata, sitemap, and static HTML generation', () => {
   test('derives public routes strictly from / plus TOOL_REGISTRY without query params', () => {
-    expect(getPublicPaths()).toEqual(['/', '/base64', '/jwt']);
-    expect(getPublicUrls()).toEqual([
-      `${SITE_ORIGIN}/`,
-      `${SITE_ORIGIN}/base64`,
-      `${SITE_ORIGIN}/jwt`,
-    ]);
+    expect(getPublicPaths()).toEqual(['/', ...TOOL_REGISTRY.map((tool) => tool.path)]);
+    expect(getPublicPaths()).toEqual(
+      expect.arrayContaining([
+        '/',
+        '/base64',
+        '/jwt',
+        '/sse',
+        '/prompt-diff',
+        '/data',
+        '/time',
+        '/ids',
+        '/schema',
+        '/trace',
+        '/mcp',
+        '/tokenizer',
+        '/messages',
+      ]),
+    );
+    expect(getPublicUrls()).toEqual(getPublicPaths().map((route) => `${SITE_ORIGIN}${route}`));
+    expect(new Set(getPublicPaths()).size).toBe(getPublicPaths().length);
   });
 
   test('generates valid Sitemap 0.9 XML with only canonical URLs and no fake metadata', () => {
@@ -33,11 +45,7 @@ describe('SEO site metadata, sitemap, and static HTML generation', () => {
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
 
     const locs = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), (m) => m[1]);
-    expect(locs).toEqual([
-      'https://tools.fogapps.com/',
-      'https://tools.fogapps.com/base64',
-      'https://tools.fogapps.com/jwt',
-    ]);
+    expect(locs).toEqual(getPublicUrls());
 
     for (const loc of locs) {
       expect(loc).not.toContain('?');
@@ -64,8 +72,12 @@ describe('SEO site metadata, sitemap, and static HTML generation', () => {
     // Distinct self canonicals and matching og:url
     expect(homeHtml).toContain('<link rel="canonical" href="https://tools.fogapps.com/" />');
     expect(homeHtml).toContain('<meta property="og:url" content="https://tools.fogapps.com/" />');
-    expect(base64Html).toContain('<link rel="canonical" href="https://tools.fogapps.com/base64" />');
-    expect(base64Html).toContain('<meta property="og:url" content="https://tools.fogapps.com/base64" />');
+    expect(base64Html).toContain(
+      '<link rel="canonical" href="https://tools.fogapps.com/base64" />',
+    );
+    expect(base64Html).toContain(
+      '<meta property="og:url" content="https://tools.fogapps.com/base64" />',
+    );
     expect(jwtHtml).toContain('<link rel="canonical" href="https://tools.fogapps.com/jwt" />');
     expect(jwtHtml).toContain('<meta property="og:url" content="https://tools.fogapps.com/jwt" />');
 
@@ -85,6 +97,16 @@ describe('SEO site metadata, sitemap, and static HTML generation', () => {
     expect(jwtHtml).toContain('RFC 7515-7519');
     expect(jwtHtml).toContain('href="/"');
     expect(jwtHtml).toContain('href="/base64"');
+
+    // Every registered route has distinct metadata, visible static content and links.
+    const allHtml = getPublicPaths().map((route) => renderRouteHtml(TEMPLATE_HTML, route));
+    expect(new Set(allHtml.map(extractTitle)).size).toBe(allHtml.length);
+    for (const tool of TOOL_REGISTRY) {
+      const html = renderRouteHtml(TEMPLATE_HTML, tool.path);
+      expect(html).toContain(`href="${SITE_ORIGIN}${tool.path}"`);
+      expect(html).toContain(tool.rfcBadge);
+      expect(html).toContain('href="/"');
+    }
 
     // 404 page has noindex, no misleading canonical, and useful fallback link
     expect(notFoundHtml).toContain('<meta name="robots" content="noindex" />');

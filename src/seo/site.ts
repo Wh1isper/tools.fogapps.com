@@ -175,7 +175,7 @@ function renderStaticShell(pathname: string, bodyHtml: string): string {
         <span aria-hidden="true" class="font-mono text-sm font-black text-ink-subtle">/</span>
         <a href="/" class="border-2 border-ink bg-mint px-2 py-0.5 font-mono text-xs font-black text-ink no-underline">tools</a>
       </div>
-      <nav aria-label="Tool navigation" class="flex items-center gap-1.5">${navItems}</nav>
+      <nav aria-label="Tool navigation"><details><summary class="cursor-pointer border-2 border-ink bg-white px-3 py-1 text-sm font-bold">All tools</summary><div class="mt-2 flex max-w-lg flex-wrap gap-1.5">${navItems}</div></details></nav>
       <div class="hidden h-[30px] items-center border-2 border-ink bg-mint-soft px-2.5 font-mono text-[11px] font-extrabold text-ink md:inline-flex">Local Only</div>
     </div>
   </header>
@@ -184,7 +184,7 @@ function renderStaticShell(pathname: string, bodyHtml: string): string {
   </main>
   <footer class="w-full border-t-2 border-ink/15 py-4">
     <div class="mx-auto flex max-w-[1160px] flex-col items-start justify-between gap-2 px-4 font-mono text-xs text-ink-subtle sm:flex-row sm:items-center sm:px-6 lg:px-8">
-      <div><span class="font-bold text-ink">Wh1isper · tools.fogapps.com</span> / Zero backend · Web Crypto local execution</div>
+      <div><span class="font-bold text-ink">Wh1isper · tools.fogapps.com</span> / ${escapeHtml(SITE_COPY.en.footer.note)}</div>
       <div class="flex items-center gap-4">
         <a href="https://fogapps.com" class="text-ink-muted">fogapps.com</a>
         <a href="https://github.com/Wh1isper/tools.fogapps.com" class="text-ink-muted">GitHub</a>
@@ -205,7 +205,7 @@ export function renderStaticFallbackHtml(pathname: string): string {
     const cards = TOOL_REGISTRY.map(
       (tool) => `<article class="neo-bento-card flex flex-col bg-white">
         <div class="flex h-10 items-center justify-between border-b-2 border-ink px-4 ${
-          tool.accent === 'mint' ? 'bg-mint' : 'bg-sky'
+          `bg-${tool.accent}`
         }">
           <span class="border-[1.5px] border-ink bg-white px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold text-ink">${escapeHtml(
             tool.rfcBadge,
@@ -230,8 +230,7 @@ export function renderStaticFallbackHtml(pathname: string): string {
       '/',
       `<div class="flex flex-col gap-6">
         <section class="neo-hero-card bg-white p-6 sm:p-8">
-          <div class="inline-flex border-2 border-ink bg-mint px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-ink">BROWSER-LOCAL WORKBENCH</div>
-          <h1 class="mt-4 text-3xl font-black tracking-tight text-ink">Developer tools that stay strictly inside your browser.</h1>
+          <h1 class="text-3xl font-black tracking-tight text-ink">${escapeHtml(SITE_COPY.en.hub.headline)}</h1>
           <p class="mt-3.5 max-w-2xl text-[15px] leading-relaxed text-ink-muted">${escapeHtml(
             SITE_COPY.en.hub.description,
           )}</p>
@@ -262,7 +261,7 @@ export function renderStaticFallbackHtml(pathname: string): string {
       `<article class="neo-panel bg-white p-6 sm:p-8">
         <div class="flex flex-wrap items-center gap-2.5">
           <span class="border-2 border-ink ${
-            tool.accent === 'mint' ? 'bg-mint' : 'bg-sky'
+            `bg-${tool.accent}`
           } px-2 py-0.5 font-mono text-xs font-black text-ink">${escapeHtml(tool.index)}</span>
           <span class="border-2 border-ink bg-mist-panel px-2 py-0.5 font-mono text-xs font-extrabold text-ink">${escapeHtml(
             tool.rfcBadge,

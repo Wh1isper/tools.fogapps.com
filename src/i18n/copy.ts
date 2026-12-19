@@ -44,7 +44,7 @@ export const SITE_COPY = {
     htmlLang: 'en',
     siteTitle: 'tools.fogapps.com — Local-Only Developer Tools',
     siteDescription:
-      'Browser-local developer utilities by Wh1isper: RFC 4648 Base64 workbench and RFC-compliant JWT & JOSE studio. Zero backend, zero tracking.',
+      'Developer tools for Base64, JWT, data conversion, timestamps, agent traces, token counting and LLM requests. Process your inputs in the browser.',
     nav: {
       skipToContent: 'Skip to main content',
       allTools: 'All Tools',
@@ -54,17 +54,12 @@ export const SITE_COPY = {
       backToMainSite: 'fogapps.com',
     },
     hub: {
-      eyebrow: 'BROWSER-LOCAL WORKBENCH',
-      headlineLine1: 'Developer tools that stay',
-      headlineLine2: 'strictly inside your browser.',
-      description:
-        'Fast, RFC-compliant utilities built on native Web APIs and Web Crypto. Paste tokens, private keys, or binary files without a single byte leaving your device.',
-      filterPlaceholder: 'Filter tools (base64, jwt, jwe, pem)...',
+      headline: 'Developer tools in your browser',
+      description: 'Compare configs, replay streams and inspect tool calls. Your inputs stay on this device.',
+      filterPlaceholder: 'Find a tool: JSON, Cron, Gemini…',
       filterClear: 'Clear',
-      openTool: 'Open tool',
       noMatches: 'No tools match that filter.',
       countLabel: (shown: number, total: number) => `${shown} of ${total} tools`,
-      backToFogapps: 'Visit fogapps.com',
     },
     notFound: {
       code: '404',
@@ -74,7 +69,7 @@ export const SITE_COPY = {
       backButton: 'Back to All Tools',
     },
     footer: {
-      note: 'Zero backend · Web Crypto local execution',
+      note: 'Local processing · No login',
       mainSite: 'fogapps.com',
       github: 'GitHub',
     },
@@ -83,7 +78,7 @@ export const SITE_COPY = {
     htmlLang: 'zh-CN',
     siteTitle: 'tools.fogapps.com — 纯本地开发者工具箱',
     siteDescription:
-      'Wh1isper 打造的纯本地浏览器开发者工具箱：RFC 4648 Base64 编解码工作台与遵循 RFC 标准的 JWT / JOSE 调试工坊。零后端请求，数据不离机。',
+      '浏览器里的开发工具箱，支持 Base64、JWT、配置转换、时间戳换算、Agent 日志分析、Token 计数和大模型请求格式转换。',
     nav: {
       skipToContent: '跳到正文内容',
       allTools: '全部工具',
@@ -93,17 +88,12 @@ export const SITE_COPY = {
       backToMainSite: 'fogapps.com',
     },
     hub: {
-      eyebrow: '浏览器纯本地工作台',
-      headlineLine1: '趁手的开发者工具，',
-      headlineLine2: '数据只在浏览器本地流转。',
-      description:
-        '基于原生 Web API 与 Web Crypto 构建、严格遵循 RFC 规范。无论是生产令牌、私钥还是二进制文件，都不会发出任何网络请求。',
-      filterPlaceholder: '筛选工具（base64、jwt、jwe、pem）...',
+      headline: '浏览器本地开发工具',
+      description: '对比配置、回放事件流、排查工具调用。输入内容留在本机，无需注册或 API Key。',
+      filterPlaceholder: '搜索工具：JSON、Cron、Gemini…',
       filterClear: '清空',
-      openTool: '打开工具',
       noMatches: '没有匹配的工具。',
       countLabel: (shown: number, total: number) => `当前显示 ${shown} / ${total} 个工具`,
-      backToFogapps: '返回 fogapps.com',
     },
     notFound: {
       code: '404',
@@ -112,7 +102,7 @@ export const SITE_COPY = {
       backButton: '返回全部工具',
     },
     footer: {
-      note: '无后端服务 · Web Crypto 本地运算',
+      note: '本地处理 · 无需登录',
       mainSite: 'fogapps.com',
       github: 'GitHub',
     },
