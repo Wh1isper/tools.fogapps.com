@@ -10,6 +10,7 @@ import {
 import { HubPage } from './components/HubPage';
 import { PixelFogEmblem, PixelShieldIcon } from './components/Icons';
 import { NotFoundPage } from './components/NotFoundPage';
+import { PixelSelect, type SelectGroup } from './components/PixelControls';
 import { PwaHeaderControls, PwaNoticeBanners } from './components/PwaBar';
 import { StableText } from './components/StableText';
 import { ToolLoadErrorBoundary } from './components/ToolLoadErrorBoundary';
@@ -61,6 +62,19 @@ export default function App() {
   const ActiveView = useMemo(
     () => (activeToolId ? lazy(TOOL_LOADERS[activeToolId]) : null),
     [activeToolId, retryNonce],
+  );
+  const navGroups = useMemo<SelectGroup<string>[]>(
+    () =>
+      Object.entries(CATEGORY_LABELS)
+        .map(([key, label]) => ({
+          label: label[locale],
+          options: TOOL_REGISTRY.filter((tool) => tool.category === key).map((tool) => ({
+            value: tool.path,
+            label: tool.navLabel[locale],
+          })),
+        }))
+        .filter((group) => group.options.length > 0),
+    [locale],
   );
 
   useEffect(() => {
@@ -176,7 +190,7 @@ export default function App() {
             </a>
           </div>
 
-          {/* Compact native select remains keyboard-accessible at every viewport size. */}
+          {/* Compact accessible select remains keyboard-friendly at every viewport size. */}
           <nav
             aria-label={locale === 'zh' ? '工具导航' : 'Tool navigation'}
             className="order-3 w-full sm:order-2 sm:w-auto"
@@ -184,26 +198,15 @@ export default function App() {
             <label className="sr-only" htmlFor="tool-navigation">
               {locale === 'zh' ? '选择工具' : 'Choose a tool'}
             </label>
-            <select
+            <PixelSelect
               id="tool-navigation"
               value={activeTool?.path ?? '/'}
-              onChange={(e) => navigate(e.target.value)}
-              className="neo-input h-9 w-full max-w-full px-2 text-sm font-bold sm:w-52"
-            >
-              <option value="/">{locale === 'zh' ? '全部工具' : 'All tools'}</option>
-              {Object.entries(CATEGORY_LABELS).map(([key, label]) => {
-                const tools = TOOL_REGISTRY.filter((tool) => tool.category === key);
-                return tools.length ? (
-                  <optgroup key={key} label={label[locale]}>
-                    {tools.map((tool) => (
-                      <option key={tool.id} value={tool.path}>
-                        {tool.navLabel[locale]}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null;
-              })}
-            </select>
+              onValueChange={navigate}
+              options={[{ value: '/', label: locale === 'zh' ? '全部工具' : 'All tools' }]}
+              groups={navGroups}
+              ariaLabel={locale === 'zh' ? '选择工具' : 'Choose a tool'}
+              className="h-9 w-full sm:w-52"
+            />
           </nav>
 
           {/* Right: PWA Controls + Local Only Badge + Language Switch */}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Locale } from '../i18n/locale';
 import { CopyButton } from './CopyButton';
+import { PixelSelect, type SelectOption } from './PixelControls';
 import { convertMessages, type Format, type Warning } from '../lib/messages';
 
 const names: Record<Format, string> = {
@@ -160,12 +161,12 @@ export default function MessagesTool({ locale }: { locale: Locale }) {
       window.clearTimeout(timer);
     };
   }, [input, from, to, model, cap]);
-  const options = (other: Format) =>
-    (Object.keys(names) as Format[]).map((x) => (
-      <option key={x} value={x} disabled={x === other}>
-        {names[x]}
-      </option>
-    ));
+  const options = (other: Format): SelectOption<Format>[] =>
+    (Object.keys(names) as Format[]).map((x) => ({
+      value: x,
+      label: names[x],
+      disabled: x === other,
+    }));
   const btn = 'neo-btn-sm bg-white px-3 py-2 text-sm font-bold';
   return (
     <section>
@@ -180,30 +181,34 @@ export default function MessagesTool({ locale }: { locale: Locale }) {
       <div
         className={`mt-5 grid gap-3 sm:grid-cols-2 ${to === 'messages' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}
       >
-        <label className="text-sm font-bold">
-          {zh ? '来源格式' : 'Source format'}
-          <select
+        <div className="min-w-0 text-sm font-bold">
+          <label htmlFor="messages-source-format" className="block">
+            {zh ? '来源格式' : 'Source format'}
+          </label>
+          <PixelSelect
+            id="messages-source-format"
             value={from}
-            onChange={(e) => setFrom(e.target.value as Format)}
-            className="neo-input mt-1 block h-10 w-full p-2"
-          >
-            {options(to)}
-          </select>
-        </label>
-        <label className="text-sm font-bold">
-          {zh ? '目标格式' : 'Target format'}
-          <select
+            onValueChange={setFrom}
+            options={options(to)}
+            className="mt-1 h-10 w-full font-normal"
+          />
+        </div>
+        <div className="min-w-0 text-sm font-bold">
+          <label htmlFor="messages-target-format" className="block">
+            {zh ? '目标格式' : 'Target format'}
+          </label>
+          <PixelSelect
+            id="messages-target-format"
             value={to}
-            onChange={(e) => {
-              setTo(e.target.value as Format);
+            onValueChange={(next) => {
+              setTo(next);
               setModel('');
               setCap('');
             }}
-            className="neo-input mt-1 block h-10 w-full p-2"
-          >
-            {options(from)}
-          </select>
-        </label>
+            options={options(from)}
+            className="mt-1 h-10 w-full font-normal"
+          />
+        </div>
         <label className="text-sm font-bold">
           {zh ? '目标模型（必填）' : 'Target model (required)'}
           <input

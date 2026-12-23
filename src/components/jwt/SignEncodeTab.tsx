@@ -12,6 +12,7 @@ import {
 } from '../../lib/jwt';
 import { CopyButton } from '../CopyButton';
 import { AlertIcon, ArrowRightIcon, KeyIcon } from '../Icons';
+import { PixelSelect } from '../PixelControls';
 import { StableText } from '../StableText';
 import { CompactTokenView } from './CompactTokenView';
 
@@ -213,19 +214,14 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
             >
               {t(locale, 'Algorithm', '签名算法')}
             </label>
-            <select
+            <PixelSelect
               id="jws-sign-alg"
-              data-testid="jwt-sign-alg"
+              testId="jwt-sign-alg"
               value={alg}
-              onChange={(e) => handleAlgChange(e.target.value as JwsAlgorithm)}
-              className="neo-input h-9 cursor-pointer px-3 font-mono text-xs font-extrabold text-ink"
-            >
-              {JWS_ALGORITHMS.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+              onValueChange={handleAlgChange}
+              options={JWS_ALGORITHMS.map((a) => ({ value: a, label: a }))}
+              className="h-9 min-w-[6.5rem] font-mono text-xs font-extrabold"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

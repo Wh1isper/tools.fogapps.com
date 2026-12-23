@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/locale';
 import { callName, inspectMcp, matchingSchema, type McpCall } from '../lib/mcp';
 import { object, pretty, type Obj } from '../lib/records';
 import { Detail, Diagnostics, Frame, More, RecordsInput, ValueBlock, t } from '../lib/records-view';
+import { PixelSelect } from './PixelControls';
 
 const sample = JSON.stringify(
   [
@@ -172,28 +173,26 @@ export default function McpTool({ locale }: { locale: Locale }) {
                 }}
               />
             </label>
-            <label className="text-sm font-bold">
-              {t(locale, 'Filter', '筛选')}{' '}
-              <select
-                className="neo-input p-2 font-normal"
+            <div className="inline-flex items-center gap-2 text-sm font-bold">
+              <label htmlFor="mcp-status-filter">{t(locale, 'Filter', '筛选')}</label>
+              <PixelSelect
+                id="mcp-status-filter"
                 value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value);
+                onValueChange={(next) => {
+                  setFilter(next);
                   setLimit(200);
                 }}
-              >
-                <option value="all">{t(locale, 'All', '全部')}</option>
-                <option value="tool">{status('tool')}</option>
-                <option value="error">{t(locale, 'Errors', '错误')}</option>
-                {['pending', 'orphan', 'ambiguous', 'rpc-error', 'tool-error', 'result'].map(
-                  (s) => (
-                    <option key={s} value={s}>
-                      {status(s)}
-                    </option>
+                options={[
+                  { value: 'all', label: t(locale, 'All', '全部') },
+                  { value: 'tool', label: status('tool') },
+                  { value: 'error', label: t(locale, 'Errors', '错误') },
+                  ...['pending', 'orphan', 'ambiguous', 'rpc-error', 'tool-error', 'result'].map(
+                    (s) => ({ value: s, label: status(s) }),
                   ),
-                )}
-              </select>
-            </label>
+                ]}
+                className="h-10 min-w-[8rem] font-normal"
+              />
+            </div>
           </div>
           <p className="text-sm text-ink-muted">
             {data.tools.length} {t(locale, 'tools', '个工具')} · {data.calls.length}{' '}

@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/locale';
 import { generateIds, inspectId } from '../lib/ids';
 import type { IdKind } from '../lib/ids';
 import { CopyButton } from './CopyButton';
+import { PixelSelect } from './PixelControls';
 
 const inputClass = 'neo-input w-full rounded-sm px-3 py-2 font-mono text-sm';
 const buttonClass = 'neo-btn-sm bg-white px-3 py-2 text-sm font-bold';
@@ -69,19 +70,23 @@ export default function IdsTool({ locale }: { locale: Locale }) {
           {t('Generate a batch', '批量生成')}
         </h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block space-y-1 font-bold">
-            {t('Format', '格式')}
-            <select
-              className={inputClass}
+          <div className="min-w-0 space-y-1 font-bold">
+            <label htmlFor="ids-format" className="block">
+              {t('Format', '格式')}
+            </label>
+            <PixelSelect
+              id="ids-format"
               value={kind}
-              onChange={(e) => setKind(e.target.value as IdKind)}
-            >
-              <option value="uuid4">UUID v4</option>
-              <option value="uuid7">UUID v7</option>
-              <option value="ulid">ULID</option>
-              <option value="nanoid">NanoID (21)</option>
-            </select>
-          </label>
+              onValueChange={setKind}
+              options={[
+                { value: 'uuid4', label: 'UUID v4' },
+                { value: 'uuid7', label: 'UUID v7' },
+                { value: 'ulid', label: 'ULID' },
+                { value: 'nanoid', label: 'NanoID (21)' },
+              ]}
+              className="h-10 w-full font-mono text-sm font-normal"
+            />
+          </div>
           <label className="block space-y-1 font-bold">
             {t('Count (1–1000)', '数量（1–1000）')}
             <input

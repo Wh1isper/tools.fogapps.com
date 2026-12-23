@@ -18,6 +18,7 @@ import {
 } from '../../lib/jwt';
 import { CopyButton } from '../CopyButton';
 import { AlertIcon, ArrowRightIcon, KeyIcon } from '../Icons';
+import { PixelSelect } from '../PixelControls';
 import { StableText } from '../StableText';
 import { CompactTokenView } from './CompactTokenView';
 
@@ -225,14 +226,17 @@ export function JweTab({ locale, decryptPrefill, onInspectNestedJws }: JweTabPro
           <section className="neo-panel bg-white p-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label className="mb-1 block font-mono text-[11px] font-black text-ink uppercase">
+                <label
+                  htmlFor="jwe-alg-select"
+                  className="mb-1 block font-mono text-[11px] font-black text-ink uppercase"
+                >
                   {t(locale, 'Key Management (alg)', '密钥管理算法 (alg)')}
                 </label>
-                <select
-                  data-testid="jwe-alg-select"
+                <PixelSelect
+                  id="jwe-alg-select"
+                  testId="jwe-alg-select"
                   value={alg}
-                  onChange={(e) => {
-                    const next = e.target.value as JweKeyAlgorithm;
+                  onValueChange={(next) => {
                     setAlg(next);
                     setEncryptKey('');
                     setMatchingDecryptKey('');
@@ -240,54 +244,53 @@ export function JweTab({ locale, decryptPrefill, onInspectNestedJws }: JweTabPro
                     setEncryptError(null);
                     setEncryptEncoding(next.startsWith('PBES2-') ? 'utf8' : 'base64');
                   }}
-                  className="neo-input h-9 w-full cursor-pointer px-2.5 font-mono text-xs font-extrabold text-ink"
-                >
-                  {JWE_KEY_ALGORITHMS.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
+                  options={JWE_KEY_ALGORITHMS.map((a) => ({ value: a, label: a }))}
+                  className="h-9 w-full font-mono text-xs font-extrabold"
+                />
               </div>
 
               <div>
-                <label className="mb-1 block font-mono text-[11px] font-black text-ink uppercase">
+                <label
+                  htmlFor="jwe-enc-select"
+                  className="mb-1 block font-mono text-[11px] font-black text-ink uppercase"
+                >
                   {t(locale, 'Content Encryption (enc)', '内容加密算法 (enc)')}
                 </label>
-                <select
-                  data-testid="jwe-enc-select"
+                <PixelSelect
+                  id="jwe-enc-select"
+                  testId="jwe-enc-select"
                   value={enc}
-                  onChange={(e) => {
-                    setEnc(e.target.value as JweContentEncryption);
+                  onValueChange={(next) => {
+                    setEnc(next);
                     setEncryptedToken('');
                     if (alg === 'dir') {
                       setEncryptKey('');
                       setMatchingDecryptKey('');
                     }
                   }}
-                  className="neo-input h-9 w-full cursor-pointer px-2.5 font-mono text-xs font-extrabold text-ink"
-                >
-                  {JWE_ENC_ALGORITHMS.map((e) => (
-                    <option key={e} value={e}>
-                      {e}
-                    </option>
-                  ))}
-                </select>
+                  options={JWE_ENC_ALGORITHMS.map((e) => ({ value: e, label: e }))}
+                  className="h-9 w-full font-mono text-xs font-extrabold"
+                />
               </div>
 
               {isEcdh && (
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] font-black text-ink uppercase">
+                  <label
+                    htmlFor="jwe-ecdh-curve"
+                    className="mb-1 block font-mono text-[11px] font-black text-ink uppercase"
+                  >
                     {t(locale, 'ECDH Curve', 'ECDH 曲线')}
                   </label>
-                  <select
+                  <PixelSelect
+                    id="jwe-ecdh-curve"
                     value={ecdhCurve}
-                    onChange={(e) => setEcdhCurve(e.target.value as EcdhCurve)}
-                    className="neo-input h-9 w-full cursor-pointer px-2.5 font-mono text-xs font-extrabold text-ink"
-                  >
-                    <option value="P-256">P-256</option>
-                    <option value="X25519">X25519</option>
-                  </select>
+                    onValueChange={setEcdhCurve}
+                    options={[
+                      { value: 'P-256', label: 'P-256' },
+                      { value: 'X25519', label: 'X25519' },
+                    ]}
+                    className="h-9 w-full font-mono text-xs font-extrabold"
+                  />
                 </div>
               )}
 

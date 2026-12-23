@@ -13,6 +13,7 @@ import {
 } from '../../lib/jwt';
 import { CopyButton } from '../CopyButton';
 import { AlertIcon, ArrowRightIcon, KeyIcon } from '../Icons';
+import { PixelSelect } from '../PixelControls';
 import { StableText } from '../StableText';
 
 interface KeyStudioTabProps {
@@ -296,34 +297,34 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
         </div>
 
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <select
-            data-testid="key-studio-preset"
+          <PixelSelect
+            testId="key-studio-preset"
+            ariaLabel={t(locale, 'Key algorithm preset', '密钥算法预设')}
             value={preset}
-            onChange={(e) => setPreset(e.target.value as KeyStudioPreset)}
-            className="neo-input h-10 flex-1 cursor-pointer px-3 font-mono text-xs font-extrabold text-ink sm:max-w-xs"
-          >
-            <optgroup label={t(locale, 'Asymmetric Signing (JWS)', '非对称签名 (JWS)')}>
-              {KEY_STUDIO_PRESETS.filter((p) => p.group === 'asymmetric-sig').map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={t(locale, 'Asymmetric Encryption (JWE)', '非对称加密 (JWE)')}>
-              {KEY_STUDIO_PRESETS.filter((p) => p.group === 'asymmetric-enc').map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={t(locale, 'Symmetric (oct)', '对称密钥 (oct)')}>
-              {KEY_STUDIO_PRESETS.filter((p) => p.group === 'symmetric').map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+            onValueChange={setPreset}
+            groups={[
+              {
+                label: t(locale, 'Asymmetric Signing (JWS)', '非对称签名 (JWS)'),
+                options: KEY_STUDIO_PRESETS.filter((p) => p.group === 'asymmetric-sig').map(
+                  (p) => ({ value: p.id, label: p.label }),
+                ),
+              },
+              {
+                label: t(locale, 'Asymmetric Encryption (JWE)', '非对称加密 (JWE)'),
+                options: KEY_STUDIO_PRESETS.filter((p) => p.group === 'asymmetric-enc').map(
+                  (p) => ({ value: p.id, label: p.label }),
+                ),
+              },
+              {
+                label: t(locale, 'Symmetric (oct)', '对称密钥 (oct)'),
+                options: KEY_STUDIO_PRESETS.filter((p) => p.group === 'symmetric').map((p) => ({
+                  value: p.id,
+                  label: p.label,
+                })),
+              },
+            ]}
+            className="h-10 flex-1 font-mono text-xs font-extrabold sm:max-w-xs"
+          />
 
           <button
             type="button"

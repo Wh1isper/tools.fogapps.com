@@ -293,3 +293,47 @@ export function PixelStarIcon({
     </svg>
   );
 }
+
+/** 10x10 crisp pixel chevron-down for Select and Combobox triggers */
+export function PixelChevronDownIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden="true" {...props}>
+      <rect x="1" y="3" width="2" height="1" fill="currentColor" />
+      <rect x="7" y="3" width="2" height="1" fill="currentColor" />
+      <rect x="2" y="4" width="2" height="1" fill="currentColor" />
+      <rect x="6" y="4" width="2" height="1" fill="currentColor" />
+      <rect x="3" y="5" width="4" height="1" fill="currentColor" />
+      <rect x="4" y="6" width="2" height="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** 10x10 crisp pixel chevron-up for scroll controls */
+export function PixelChevronUpIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden="true" {...props}>
+      <rect x="4" y="3" width="2" height="1" fill="currentColor" />
+      <rect x="3" y="4" width="4" height="1" fill="currentColor" />
+      <rect x="2" y="5" width="2" height="1" fill="currentColor" />
+      <rect x="6" y="5" width="2" height="1" fill="currentColor" />
+      <rect x="1" y="6" width="2" height="1" fill="currentColor" />
+      <rect x="7" y="6" width="2" height="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** 10x10 crisp pixel check mark for Select items and Checkbox */
+export function PixelCheckIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden="true" {...props}>
+      <rect x="8" y="2" width="1" height="2" fill="currentColor" />
+      <rect x="7" y="3" width="1" height="2" fill="currentColor" />
+      <rect x="6" y="4" width="1" height="2" fill="currentColor" />
+      <rect x="5" y="5" width="1" height="2" fill="currentColor" />
+      <rect x="4" y="6" width="1" height="2" fill="currentColor" />
+      <rect x="3" y="7" width="1" height="1" fill="currentColor" />
+      <rect x="2" y="6" width="1" height="1" fill="currentColor" />
+      <rect x="1" y="5" width="1" height="1" fill="currentColor" />
+    </svg>
+  );
+}

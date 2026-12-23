@@ -38,6 +38,7 @@ Revisit the framework choice only if product scope changes materially—for exam
    - The sole remote runtime request is the explicit "Fetch JWKS URL" action in `src/components/jwt/InspectVerifyTab.tsx` (using `cache: 'no-store'`). The SW must completely bypass cross-origin and non-`GET` requests and never cache remote JWKS responses.
 7. **UI, accessibility, and bilingual parity**:
    - Preserve the pixel / neo-brutalist styling (`src/index.css`), mobile safe-area insets (`viewport-fit=cover`, `min-h-dvh`, `.safe-top/.safe-x/.safe-bottom` on outer wrappers), and full EN/中文 copy parity.
+   - Use shared `PixelSelect` (built on `@radix-ui/react-select`), `PixelCombobox`, and `PixelCheckbox` from `src/components/PixelControls.tsx` for all dropdowns, free-form suggestion inputs, and checkboxes. Do not introduce raw `<select>`, `<datalist>`, unstyled checkboxes, or heavy multi-component UI suites.
    - Never nest `<button>` inside `<a>` (use `<article>` + sibling `<button>` for card actions).
 
 ## Verification & Deployment

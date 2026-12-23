@@ -14,6 +14,7 @@ import {
 } from '../../lib/jwt';
 import { CopyButton } from '../CopyButton';
 import { AlertIcon, ArrowRightIcon, CheckIcon } from '../Icons';
+import { PixelCheckbox } from '../PixelControls';
 import { StableText } from '../StableText';
 import { CompactTokenView } from './CompactTokenView';
 
@@ -677,23 +678,19 @@ export function InspectVerifyTab({
                     />
                   </div>
 
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-ink sm:col-span-2 lg:col-span-5">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(assertions.ignoreTimeClaims)}
-                      onChange={(e) =>
-                        setAssertions((a) => ({ ...a, ignoreTimeClaims: e.target.checked }))
-                      }
-                      className="h-4 w-4 accent-ink"
-                    />
-                    <span>
-                      {t(
-                        locale,
-                        'Ignore exp / nbf time claims (useful when debugging expired tokens)',
-                        '忽略 exp / nbf 时间声明（便于调试已过期令牌）',
-                      )}
-                    </span>
-                  </label>
+                  <PixelCheckbox
+                    checked={Boolean(assertions.ignoreTimeClaims)}
+                    onChange={(checked) =>
+                      setAssertions((a) => ({ ...a, ignoreTimeClaims: checked }))
+                    }
+                    className="text-xs font-bold text-ink sm:col-span-2 lg:col-span-5"
+                  >
+                    {t(
+                      locale,
+                      'Ignore exp / nbf time claims (useful when debugging expired tokens)',
+                      '忽略 exp / nbf 时间声明（便于调试已过期令牌）',
+                    )}
+                  </PixelCheckbox>
                 </div>
               )}
             </div>

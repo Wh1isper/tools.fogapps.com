@@ -9,11 +9,16 @@ import {
   type DataDifference,
 } from '../lib/data';
 import { CopyButton } from './CopyButton';
+import { PixelSelect, type SelectOption } from './PixelControls';
 
 const sample =
   '{\n  "name": "Fog Apps",\n  "enabled": true,\n  "ports": [3000, 8080],\n  "server": { "host": "localhost" }\n}';
 const button = 'neo-btn-sm px-3 py-2 text-xs font-bold hover:bg-mint-soft disabled:opacity-50';
-const select = 'border-2 border-ink bg-white px-2 py-1.5 text-sm font-bold';
+const formatOptions: readonly SelectOption<DataFormat>[] = [
+  { value: 'json', label: 'JSON' },
+  { value: 'yaml', label: 'YAML' },
+  { value: 'toml', label: 'TOML' },
+];
 
 export default function DataTool({ locale }: { locale: Locale }) {
   const zh = locale === 'zh';
@@ -69,13 +74,6 @@ export default function DataTool({ locale }: { locale: Locale }) {
     setTarget(value);
     reset();
   };
-  const options = (
-    <>
-      <option value="json">JSON</option>
-      <option value="yaml">YAML</option>
-      <option value="toml">TOML</option>
-    </>
-  );
   const valueDifferences = differences?.filter((d) => d.kind !== 'key-order') ?? [];
   const orderDifferences = differences?.filter((d) => d.kind === 'key-order') ?? [];
   const meaningful = valueDifferences.length;
@@ -200,17 +198,17 @@ export default function DataTool({ locale }: { locale: Locale }) {
               <label htmlFor="data-source-format" className="sr-only">
                 {zh ? '来源格式' : 'Source format'}
               </label>
-              <select
+              <PixelSelect
                 id="data-source-format"
-                className={select}
                 value={sourceFormat}
-                onChange={(e) => {
-                  setSourceFormat(e.target.value as DataFormat);
+                onValueChange={(next) => {
+                  setSourceFormat(next);
                   reset();
                 }}
-              >
-                {options}
-              </select>
+                options={formatOptions}
+                ariaLabel={zh ? '来源格式' : 'Source format'}
+                className="h-8 min-w-[5.5rem] font-mono text-xs"
+              />
               <CopyButton locale={locale} text={source} />
             </div>
           </div>
@@ -231,17 +229,17 @@ export default function DataTool({ locale }: { locale: Locale }) {
               <label htmlFor="data-target-format" className="sr-only">
                 {zh ? '目标格式' : 'Destination format'}
               </label>
-              <select
+              <PixelSelect
                 id="data-target-format"
-                className={select}
                 value={targetFormat}
-                onChange={(e) => {
-                  setTargetFormat(e.target.value as DataFormat);
+                onValueChange={(next) => {
+                  setTargetFormat(next);
                   reset();
                 }}
-              >
-                {options}
-              </select>
+                options={formatOptions}
+                ariaLabel={zh ? '目标格式' : 'Destination format'}
+                className="h-8 min-w-[5.5rem] font-mono text-xs"
+              />
               <CopyButton locale={locale} text={target} />
             </div>
           </div>

@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/locale';
 import { inspectTrace, tracePreview, type TraceEntry } from '../lib/trace';
 import { Detail, Diagnostics, Frame, More, RecordsInput, ValueBlock, t } from '../lib/records-view';
 import { object, pretty } from '../lib/records';
+import { PixelCheckbox, PixelSelect } from './PixelControls';
 
 const sample = JSON.stringify(
   {
@@ -169,49 +170,47 @@ export default function TraceTool({ locale }: { locale: Locale }) {
                 }}
               />
             </label>
-            <label className="text-sm font-bold">
-              {t(locale, 'Filter', '筛选')}{' '}
-              <select
-                className="neo-input p-2 font-normal"
+            <div className="inline-flex items-center gap-2 text-sm font-bold">
+              <label htmlFor="trace-kind-filter">{t(locale, 'Filter', '筛选')}</label>
+              <PixelSelect
+                id="trace-kind-filter"
                 value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value);
+                onValueChange={(next) => {
+                  setFilter(next);
                   setLimit(200);
                 }}
-              >
-                <option value="all">{t(locale, 'All', '全部')}</option>
-                <option value="error">{t(locale, 'Errors', '错误')}</option>
-                {['message', 'tool call', 'tool result', 'usage', 'span'].map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kindLabel(kind)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm font-bold">
-              {t(locale, 'Status', '状态')}{' '}
-              <select
-                className="neo-input p-2 font-normal"
+                options={[
+                  { value: 'all', label: t(locale, 'All', '全部') },
+                  { value: 'error', label: t(locale, 'Errors', '错误') },
+                  ...['message', 'tool call', 'tool result', 'usage', 'span'].map((kind) => ({
+                    value: kind,
+                    label: kindLabel(kind),
+                  })),
+                ]}
+                className="h-10 min-w-[7.5rem] font-normal"
+              />
+            </div>
+            <div className="inline-flex items-center gap-2 text-sm font-bold">
+              <label htmlFor="trace-status-filter">{t(locale, 'Status', '状态')}</label>
+              <PixelSelect
+                id="trace-status-filter"
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
+                onValueChange={(next) => {
+                  setStatusFilter(next);
                   setLimit(200);
                 }}
-              >
-                <option value="all">{t(locale, 'All', '全部')}</option>
-                {[
-                  ...new Set(data.entries.map((e) => e.status).filter((s): s is string => !!s)),
-                ].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={tree} onChange={(e) => setTree(e.target.checked)} />
+                options={[
+                  { value: 'all', label: t(locale, 'All', '全部') },
+                  ...[
+                    ...new Set(data.entries.map((e) => e.status).filter((s): s is string => !!s)),
+                  ].map((s) => ({ value: s, label: s })),
+                ]}
+                className="h-10 min-w-[6.5rem] font-normal"
+              />
+            </div>
+            <PixelCheckbox checked={tree} onChange={setTree} className="text-sm">
               {t(locale, 'Indent by parent span', '按父 span 缩进')}
-            </label>
+            </PixelCheckbox>
           </div>
           <p className="text-sm text-ink-muted">
             {filtered.length} / {data.entries.length}{' '}

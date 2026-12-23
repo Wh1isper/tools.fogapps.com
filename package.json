@@ -19,6 +19,7 @@
   "dependencies": {
     "@js-temporal/polyfill": "^0.5.1",
     "@lezer/python": "^1.1.22",
+    "@radix-ui/react-select": "^2.5.1",
     "@zenmux/rosetta-ai": "1.0.44",
     "cron-parser": "^5.10.7",
     "diff": "^9.0.0",

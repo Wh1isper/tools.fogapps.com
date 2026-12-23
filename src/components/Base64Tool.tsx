@@ -22,6 +22,7 @@ import {
   SwapIcon,
   UploadIcon,
 } from './Icons';
+import { PixelCheckbox } from './PixelControls';
 import { StableText } from './StableText';
 
 interface Base64ToolProps {
@@ -492,17 +493,13 @@ export function Base64Tool({ locale }: Base64ToolProps) {
               </div>
 
               {/* Strict decode toggle */}
-              <label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-ink select-none">
-                <input
-                  type="checkbox"
-                  checked={strictDecode}
-                  onChange={(e) => setStrictDecode(e.target.checked)}
-                  className="h-4 w-4 accent-ink"
-                />
-                <span>
-                  <StableText locale={locale} en="Strict RFC decode" zh="严格 RFC 校验" />
-                </span>
-              </label>
+              <PixelCheckbox
+                checked={strictDecode}
+                onChange={setStrictDecode}
+                className="ml-auto text-xs font-bold text-ink"
+              >
+                <StableText locale={locale} en="Strict RFC decode" zh="严格 RFC 校验" />
+              </PixelCheckbox>
             </div>
           </section>
 

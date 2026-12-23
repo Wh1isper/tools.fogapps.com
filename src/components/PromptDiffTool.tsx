@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Locale } from '../i18n/locale';
 import { comparePrompts, formatChange, type DiffMode, type PromptDiff } from '../lib/prompt-diff';
 import { CopyButton } from './CopyButton';
+import { PixelCheckbox, PixelSelect } from './PixelControls';
 
 export default function PromptDiffTool({ locale }: { locale: Locale }) {
   const t = (en: string, zh: string) => (locale === 'zh' ? zh : en);
@@ -93,33 +94,35 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
           </button>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
-          <label>
-            {t('Compare by', '对比单位')}{' '}
-            <select
+          <div className="inline-flex items-center gap-2">
+            <label htmlFor="prompt-diff-mode" className="font-bold">
+              {t('Compare by', '对比单位')}
+            </label>
+            <PixelSelect
+              id="prompt-diff-mode"
               value={mode}
-              onChange={(e) => {
-                setMode(e.target.value as DiffMode);
+              onValueChange={(next) => {
+                setMode(next);
                 changed();
               }}
-              className="neo-input ml-2 p-1"
-            >
-              <option value="line">{t('Line', '行')}</option>
-              <option value="word">{t('Word', '词')}</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={ignoreWhitespace}
-              onChange={(e) => {
-                setIgnoreWhitespace(e.target.checked);
-                changed();
-              }}
+              options={[
+                { value: 'line', label: t('Line', '行') },
+                { value: 'word', label: t('Word', '词') },
+              ]}
+              className="h-9 min-w-[5.5rem]"
             />
+          </div>
+          <PixelCheckbox
+            checked={ignoreWhitespace}
+            onChange={(checked) => {
+              setIgnoreWhitespace(checked);
+              changed();
+            }}
+          >
             {mode === 'line'
               ? t('Ignore line-edge whitespace', '忽略行首尾空白')
               : t('Ignore whitespace differences', '忽略空白差异')}
-          </label>
+          </PixelCheckbox>
           <button className="neo-btn-sm h-9 bg-mint px-4 text-sm font-bold" onClick={run}>
             {t('Compare', '对比')}
           </button>

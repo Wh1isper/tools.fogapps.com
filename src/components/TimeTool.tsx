@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/locale';
 import { convertTime, describeInstant, nextCron } from '../lib/time';
 import type { TimeKind } from '../lib/time';
 import { CopyButton } from './CopyButton';
+import { PixelCombobox, PixelSelect } from './PixelControls';
 
 const inputClass = 'neo-input w-full rounded-sm px-3 py-2 font-mono text-sm';
 const buttonClass = 'neo-btn-sm bg-white px-3 py-2 text-sm font-bold';
@@ -94,44 +95,41 @@ export default function TimeTool({ locale }: { locale: Locale }) {
         <h2 id="time-converter" className="text-xl font-black">
           {t('Time converter', '时间转换')}
         </h2>
-        <label className="block space-y-1 font-bold">
-          {t('IANA time zone', 'IANA 时区')}
-          <input
-            className={inputClass}
+        <div className="space-y-1 font-bold">
+          <label htmlFor="time-zone-input" className="block">
+            {t('IANA time zone', 'IANA 时区')}
+          </label>
+          <PixelCombobox
+            id="time-zone-input"
             value={zone}
-            onChange={(e) => {
-              setZone(e.target.value);
+            onChange={(next) => {
+              setZone(next);
               setSchedule(null);
             }}
-            list="time-zones"
+            options={zones}
             placeholder="Asia/Shanghai"
+            toggleAriaLabel={t('Show time zone suggestions', '展开时区建议')}
+            emptyText={t('No matching IANA time zone', '未匹配到预设 IANA 时区')}
           />
-        </label>
-        <datalist id="time-zones">
-          {zones.map((z) => (
-            <option value={z} key={z} />
-          ))}
-        </datalist>
+        </div>
         <div className="grid gap-4 sm:grid-cols-[14rem_1fr]">
-          <label className="block space-y-1 font-bold">
-            {t('Input type', '输入类型')}
-            <select
-              className={inputClass}
+          <div className="min-w-0 space-y-1 font-bold">
+            <label htmlFor="time-input-kind" className="block">
+              {t('Input type', '输入类型')}
+            </label>
+            <PixelSelect
+              id="time-input-kind"
               value={kind}
-              onChange={(e) => setKind(e.target.value as TimeKind)}
-            >
-              <option value="seconds">{t('Unix seconds', 'Unix 秒')}</option>
-              <option value="milliseconds">
-                {t('Unix milliseconds', 'Unix 毫秒')}
-              </option>
-              <option value="iso">
-                {t('ISO 8601 with offset', '带偏移量的 ISO 8601')}
-              </option>
-              <option value="local">
-                {t('Local date and time', '本地日期与时间')}
-              </option>
-            </select>
-          </label>
+              onValueChange={setKind}
+              options={[
+                { value: 'seconds', label: t('Unix seconds', 'Unix 秒') },
+                { value: 'milliseconds', label: t('Unix milliseconds', 'Unix 毫秒') },
+                { value: 'iso', label: t('ISO 8601 with offset', '带偏移量的 ISO 8601') },
+                { value: 'local', label: t('Local date and time', '本地日期与时间') },
+              ]}
+              className="h-10 w-full font-mono text-sm font-normal"
+            />
+          </div>
           <label className="block space-y-1 font-bold">
             {t('Value', '输入值')}
             <input
