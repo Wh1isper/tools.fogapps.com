@@ -1,0 +1,268 @@
+import ai from '../workbenches/ai/zh-cn';
+import core from '../workbenches/core/zh-cn';
+import crypto from '../workbenches/crypto/zh-cn';
+import type { AppMessages } from './en';
+
+const zhCn: AppMessages = {
+  seo: {
+    siteTitle: 'tools.fogapps.com — 纯本地开发者工具箱',
+    siteDescription:
+      '浏览器本地开发工具箱：Base64、JWT 与 JOSE、SSE 事件流、提示词对比、JSON/YAML/TOML、时间戳与 Cron、ID 生成、Pydantic/JSON Schema、Agent 日志、MCP 记录、Token 分词和大模型请求转换。',
+    ogTitle: 'tools.fogapps.com — 纯本地开发者工具箱',
+    ogDescription:
+      '基于浏览器原生 Web API 与 Web Crypto 的高速本地开发工作台，输入内容留在本机。',
+    twitterDescription:
+      'Wh1isper 打造的纯本地开发工具：Base64、JWT/JOSE、配置互转、Cron、分词器与大模型协议转换。',
+  },
+  nav: {
+    skipToContent: '跳到正文内容',
+    allTools: '全部工具',
+    chooseTool: '选择工具',
+    toolNavigation: '工具导航',
+    localOnly: '纯本地',
+    localOnlyTitle:
+      '全部计算均在浏览器本地完成（仅 JWT 中手动点击拉取远程 JWKS URL 时发起网络请求）',
+    languageLabel: '切换语言',
+    followBrowser: '跟随浏览器（{language}）',
+    loadError: '语言包加载失败，请重试。',
+    retry: '重试',
+    loading: '加载中…',
+  },
+  hub: {
+    headline: '浏览器本地开发工具',
+    description: '对比配置、回放事件流、排查令牌与工具调用。输入内容留在本机，无需注册或 API Key。',
+    filterPlaceholder: '搜索工具：JSON、Cron、Gemini…',
+    filterClear: '清空',
+    noMatches: '没有匹配的工具。',
+    countLabel: '当前显示 {shown} / {total} 个工具',
+    quickAccess: '快捷访问',
+    favorites: '收藏',
+    recent: '最近',
+    availableTools: '可用工具列表',
+    addFavorite: '收藏 {tool}',
+    removeFavorite: '取消收藏 {tool}',
+    openTool: '打开 {tool}',
+    staticRuntimeNote:
+      '全部计算通过浏览器原生 Web API 与 Web Crypto 在本地运行。请启用 JavaScript 以使用交互式工作台。',
+    staticJwtRuntimeNote:
+      '通过浏览器 Web Crypto 在本地运行。仅手动点击“拉取 JWKS”时会由浏览器直连该远端 URL，响应不会被离线缓存。',
+  },
+  categories: {
+    encoding: '编码与令牌',
+    data: '数据与模型',
+    time: '时间与标识',
+    streaming: '流与追踪',
+    ai: 'AI 工具',
+  },
+  tools: {
+    base64: {
+      title: 'Base64 编解码工作台',
+      navLabel: 'Base64',
+      shortDescription: '在文本、十六进制、文件和 Data URL 之间编解码，支持标准 Base64 和 Base64URL。',
+      metaTitle: 'Base64 编解码工作台 — tools.fogapps.com',
+      metaDescription: '纯本地 RFC 4648 Base64 与 Base64URL 工作台，支持 UTF-8 文本、十六进制字节、文件与 Data URL。',
+      highlights: ['标准 / URL 安全', 'UTF-8 与十六进制', '文件与 Data URL'],
+      capabilities: [
+        '遵循 RFC 4648 的标准 Base64 (+ / =) 与 Base64URL (- _) 双向编解码',
+        '支持 UTF-8 文本与十六进制字节互转，可选 64 字符 PEM 或 76 字符 MIME 自动折行',
+        '提供宽松自动补全解码与严格的 RFC 4648 规范尾比特校验',
+        '支持本地文件转 Base64 / Data URL、图片缩略预览及魔数 MIME 类型识别',
+      ],
+      searchTerms: ['编码', '解码', '文件', '图片'],
+    },
+    jwt: {
+      title: 'JWT 与 JOSE 工作台',
+      navLabel: 'JWT',
+      shortDescription: '解析、签发和验证 JWS，加解密 JWE，生成密钥或在 PEM 与 JWK 之间转换。',
+      metaTitle: 'JWT 与 JOSE 工作台 — tools.fogapps.com',
+      metaDescription: '纯本地、遵循 RFC 标准的 JWT / JWS / JWE / JWK 工作台，基于浏览器 Web Crypto 实现，并支持显式拉取远程 JWKS。',
+      highlights: ['JWS 验签与签发', 'JWE 加密与解密', '密钥与 JWK 工坊'],
+      capabilities: [
+        '使用 PEM、X.509 证书、JWK 或 JWKS 解析并校验紧凑 JWS（HS*、RS*、PS*、ES*、EdDSA）',
+        '带注释的 RFC 7519 与 OIDC 声明表，独立校验签名与时间/发行方等声明断言',
+        '基于浏览器 Web Crypto 在本地签发 JWS 与加解密紧凑 JWE',
+        '密钥与 JWK 工坊：本地生成密钥、PEM/JWK 互转及 RFC 7638 SHA-256 JWK 指纹计算',
+        '显式联网例外：仅点击“拉取 JWKS”时由浏览器直连远端地址，响应不写入离线缓存',
+      ],
+      searchTerms: ['令牌', '验签', '加密', '密钥'],
+    },
+    sse: {
+      title: 'SSE 流查看器',
+      navLabel: 'SSE',
+      shortDescription: '逐条回放 SSE 记录，从 OpenAI 或 Anthropic 的流式响应中还原文本。',
+      metaTitle: 'SSE 流查看器 — tools.fogapps.com',
+      metaDescription: '在浏览器本地查看、解析并回放捕获的服务端事件流（SSE）。',
+      highlights: ['事件时间线', '本地回放', '文本增量'],
+      capabilities: [
+        '按 WHATWG SSE 帧格式在本地解析粘贴或导入的 UTF-8 事件流记录',
+        '无需建立真实网络连接即可排查已派发事件与注释/控制块',
+        '支持按时间线逐步回放，并在本地还原 OpenAI 或 Anthropic 流式文本增量',
+      ],
+      searchTerms: ['事件流', '回放', '流式'],
+    },
+    'prompt-diff': {
+      title: '提示词对比',
+      navLabel: '提示词对比',
+      shortDescription: '在本地按行或按词比较提示词及其他文本，支持空白选项与高亮展示。',
+      metaTitle: '提示词对比 — tools.fogapps.com',
+      metaDescription: '在浏览器本地按行或按词对比提示词和文本差异。',
+      highlights: ['行与词对比', '空白控制', '复制结果'],
+      capabilities: [
+        '在本地按行或按词对比两段提示词或文本草稿并高亮显示增删差异',
+        '支持切换忽略行首尾空白或空白差异，并一键复制对比文本',
+        '内置浏览器端差异计算预算，避免大文本输入卡死标签页',
+      ],
+      searchTerms: ['提示词', '对比', '差异'],
+    },
+    data: {
+      title: 'JSON、YAML、TOML 互转',
+      navLabel: '格式转换',
+      shortDescription: '在 JSON、YAML 和 TOML 之间转换，或贴入两份配置逐项对比差异。',
+      metaTitle: 'JSON、YAML、TOML 互转 — tools.fogapps.com',
+      metaDescription: '在浏览器本地互转 JSON、YAML、TOML 配置，并按路径逐项对比结构化数据差异。',
+      highlights: ['格式化', '压缩 JSON', '逐项对比'],
+      capabilities: [
+        '在 JSON、YAML 与 TOML 之间无痛互转，并支持本地格式化与压缩 JSON',
+        '按对象路径和数组下标逐项对比两份配置，清晰区分值变更与键顺序变化',
+        '全程在浏览器内存中处理，不上传配置文件或敏感密钥',
+      ],
+      searchTerms: ['配置', '比较', '美化'],
+    },
+    time: {
+      title: '时间戳与 Cron',
+      navLabel: '时间与 Cron',
+      shortDescription: '把时间戳换算成当地时间，或查看定时任务在任意 IANA 时区接下来的执行时间。',
+      metaTitle: '时间戳与 Cron — tools.fogapps.com',
+      metaDescription: '在本地换算 Unix 秒/毫秒与 ISO 8601 时间戳，识别夏令时跳变，并预览 Cron 执行计划。',
+      highlights: ['Unix 时间戳', 'ISO 8601', '时区换算'],
+      capabilities: [
+        '支持 Unix 秒、Unix 毫秒、带偏移量 ISO 8601 与本地日期时间在任意 IANA 时区间换算',
+        '准确识别夏令时跳空（gap）与回拨重叠（ambiguous）时刻',
+        '按指定时区预览任意标准五字段 Cron 表达式接下来的五次触发时间',
+      ],
+      searchTerms: ['日期', '毫秒', '夏令时', '定时'],
+    },
+    ids: {
+      title: 'ID 生成与解析',
+      navLabel: '标识符',
+      shortDescription: '批量生成 UUID v4/v7、ULID 和 NanoID，检查格式并读取嵌入时间戳。',
+      metaTitle: 'ID 生成与解析 — tools.fogapps.com',
+      metaDescription: '在浏览器本地批量生成 UUID v4、UUID v7、ULID 与 NanoID，并解析其中嵌入的时间戳。',
+      highlights: ['UUID v4 / v7', 'ULID', 'NanoID'],
+      capabilities: [
+        '使用浏览器安全随机数批量生成 1 到 1000 个 UUID v4、UUID v7、ULID 或 21 位 NanoID',
+        '检测标识格式与版本/变体位，并从 UUID v7 与 ULID 中提取创建时间戳',
+        '零网络请求、不记录任何已生成标识',
+      ],
+      searchTerms: ['随机', '唯一标识符', '批量'],
+    },
+    schema: {
+      title: 'JSON Schema 与 Pydantic 互转',
+      navLabel: '模型转换',
+      shortDescription: '用 JSON Schema 生成 Pydantic v2 模型，或从静态 Python 类声明提取 Schema。',
+      metaTitle: 'JSON Schema 与 Pydantic 互转 — tools.fogapps.com',
+      metaDescription: '在浏览器本地互转 JSON Schema 对象模型与静态 Pydantic v2 Python 类声明，不执行 Python 代码。',
+      highlights: ['嵌套模型', '字段别名', '字段约束'],
+      capabilities: [
+        '根据 JSON Schema 对象定义与 $defs 引用生成 Pydantic v2 BaseModel 类声明',
+        '通过浏览器内 Lezer 语法解析器静态分析 Python 类声明并提取 JSON Schema，不运行代码',
+        '明确提示类型强制转换、可选字段默认值及多余字段处理等语义差异',
+      ],
+      searchTerms: ['类型', '模型', '校验'],
+    },
+    trace: {
+      title: 'Agent 轨迹查看器',
+      navLabel: 'Agent 轨迹',
+      shortDescription: '沿着对话记录查看每次工具调用的参数、结果与 Span，筛选报错并核对用量。',
+      metaTitle: 'Agent 轨迹查看器 — tools.fogapps.com',
+      metaDescription: '在本地导入 JSON 或 JSONL Agent 轨迹日志，配对工具调用、查看 Span、筛选错误并核对用量。',
+      highlights: ['工具调用', 'Span', '用量'],
+      capabilities: [
+        '在本地导入 JSON 或 JSONL 格式的对话消息、工具调用、工具返回与 Span 日志',
+        '按类型、状态或关键字筛选记录，并支持按父子 Span 层级缩进浏览',
+        '展开查看完整结构化载荷与上报 Token 用量，无需上传日志',
+      ],
+      searchTerms: ['日志', '调试', '追踪'],
+    },
+    mcp: {
+      title: 'MCP 日志检查器',
+      navLabel: 'MCP 日志',
+      shortDescription: '导入 MCP 记录，按 ID 配对请求和响应，分辨工具执行失败与协议报错。',
+      metaTitle: 'MCP 日志检查器 — tools.fogapps.com',
+      metaDescription: '在本地解析录制的 Model Context Protocol JSON-RPC 日志，配对请求响应并核对工具入参 Schema。',
+      highlights: ['tools/list', 'tools/call', '参数定义'],
+      capabilities: [
+        '在本地导入录制的 MCP JSON/JSONL 通信记录，无需连接实时 MCP 服务器',
+        '按 JSON-RPC ID 配对请求与响应，清晰区分协议层报错与工具执行错误',
+        '对照 tools/list 发现的参数定义核验 tools/call 调用入参',
+      ],
+      searchTerms: ['日志', '工具定义', '协议'],
+    },
+    tokenizer: {
+      title: 'Token 计数与分词',
+      navLabel: '分词器',
+      shortDescription: '输入同一段提示词，对比 cl100k_base 和 o200k_base 的切分方式、Token 数量和 ID。',
+      metaTitle: 'Token 计数与分词 — tools.fogapps.com',
+      metaDescription: '在本地 Web Worker 中对比 cl100k_base 与 o200k_base 的 BPE Token 数量、片段切分与 ID 列表。',
+      highlights: ['Token ID', 'UTF-8 字节', '编码对比'],
+      capabilities: [
+        '在独立本地 Web Worker 中并行运行 cl100k_base 与 o200k_base BPE 分词',
+        '直观对比两种编码的 Token 数量、UTF-8 字节长度及带可见空白标记的分词片段',
+        '支持最高 128 KiB UTF-8 输入并一键复制完整 Token ID，不调用任何模型 API',
+      ],
+      searchTerms: ['分词', '计数', '提示词'],
+    },
+    messages: {
+      title: '大模型请求格式转换',
+      navLabel: '请求格式转换',
+      shortDescription: '在 OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini SDK 之间转换请求格式。',
+      metaTitle: '大模型请求格式转换 — tools.fogapps.com',
+      metaDescription: '在浏览器本地互转 OpenAI Chat Completions、Responses、Anthropic Messages 与 Gemini generateContent SDK 请求。',
+      highlights: ['文本', '工具调用', '字段检查'],
+      capabilities: [
+        '在四大主流协议的 12 个方向之间本地互转文本消息与已完成的客户端函数调用',
+        '转换前校验工具调用/结果 ID 配对并阻止不受支持的字段',
+        '自动给出模型 ID、系统指令优先级、输出 Token 上限与流式参数的差异提示',
+      ],
+      searchTerms: ['协议互转', '请求转换', '大模型'],
+    },
+  },
+  pwa: {
+    install: '安装应用',
+    installIos: '安装到主屏',
+    iosGuideRegion: 'iOS 安装指引',
+    iosGuideTitle: '在 iPhone / iPad 上安装为独立应用',
+    iosGuideBody:
+      '在 Safari 中点“分享”按钮 → 选择“添加到主屏幕”。安装后在联网状态下打开一次主屏应用，即可离线使用全部工具。',
+    close: '知道了',
+    updateReady:
+      '新版本已就绪，不会打断当前输入。请先保存工作，关闭全部 tools.fogapps.com 窗口/标签页后重新打开以完成更新。',
+  },
+  errorBoundary: {
+    badge: '工具加载失败',
+    offlineTitle: '当前处于离线状态',
+    onlineTitle: '无法加载该工具模块',
+    offlineBody: '该工具需要联网加载，请在恢复网络连接后点击重试。',
+    onlineBody:
+      '可能是网络波动，或站点刚发布了新版本导致旧页面引用失效。可以重试加载，或刷新页面获取最新版本。',
+    retry: '重试加载',
+    reload: '刷新页面',
+    backToAll: '返回全部工具',
+  },
+  notFound: {
+    metaTitle: '404 — 未找到工具 | tools.fogapps.com',
+    title: '未找到该工具',
+    description: '当前路径下没有对应的工具页面，请返回工具导航页选择可用工作台。',
+    backButton: '返回全部工具',
+  },
+  footer: {
+    note: '本地处理 · 无需登录',
+  },
+  workbenches: {
+    ...core,
+    ...ai,
+    ...crypto,
+  },
+};
+
+export default zhCn;

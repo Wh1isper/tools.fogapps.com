@@ -1,6 +1,18 @@
 import { diffLines, diffWords, diffWordsWithSpace, type Change } from 'diff';
 
 export type DiffMode = 'line' | 'word';
+export type PromptDiffErrorCode = 'inputTooLarge' | 'timedOut';
+
+export class PromptDiffError extends Error {
+  readonly code: PromptDiffErrorCode;
+
+  constructor(code: PromptDiffErrorCode, message: string) {
+    super(message);
+    this.name = 'PromptDiffError';
+    this.code = code;
+  }
+}
+
 export interface PromptDiff {
   changes: Change[];
   added: number;
@@ -15,7 +27,10 @@ export function comparePrompts(
   ignoreWhitespace: boolean,
 ): PromptDiff {
   if (before.length + after.length > 400_000)
-    throw new Error('Input exceeds the 400,000 character comparison limit.');
+    throw new PromptDiffError(
+      'inputTooLarge',
+      'Input exceeds the 400,000 character comparison limit.',
+    );
   const options = { timeout: 1000 };
   const changes =
     mode === 'line'
@@ -29,7 +44,11 @@ export function comparePrompts(
                 : undefined,
           })
         : diffWordsWithSpace(before, after, options);
-  if (!changes) throw new Error('Comparison took too long. Try smaller inputs.');
+  if (!changes)
+    throw new PromptDiffError(
+      'timedOut',
+      'Comparison took too long. Try smaller inputs.',
+    );
   return {
     changes,
     added: changes.reduce((sum, change) => sum + (change.added ? (change.count ?? 0) : 0), 0),

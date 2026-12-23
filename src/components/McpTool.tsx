@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import type { Locale } from '../i18n/locale';
-import { callName, inspectMcp, matchingSchema, type McpCall } from '../lib/mcp';
-import { object, pretty, type Obj } from '../lib/records';
-import { Detail, Diagnostics, Frame, More, RecordsInput, ValueBlock, t } from '../lib/records-view';
+import { interpolate } from '../i18n/locale';
+import type { RecordsWorkbenchMessages } from '../i18n/workbenches/ai/types';
+import type { CommonMessages } from '../i18n/workbenches/core/types';
+import { inspectMcp, matchingSchema, type McpCall } from '../lib/mcp';
+import { object, pretty, str, type Obj, type RecordDiagnostic } from '../lib/records';
+import { Detail, Diagnostics, Frame, More, RecordsInput, ValueBlock } from '../lib/records-view';
+import type { ToolViewProps } from '../tools/views';
 import { PixelSelect } from './PixelControls';
 
 const sample = JSON.stringify(
@@ -40,17 +43,27 @@ type Row =
   | { type: 'tool'; value: Obj; title: string; kind: string }
   | { type: 'call'; value: McpCall; title: string; kind: string };
 
-function McpDetail({ row, tools, locale }: { row: Row; tools: Obj[]; locale: Locale }) {
+function McpDetail({
+  row,
+  tools,
+  records,
+  common,
+}: {
+  row: Row;
+  tools: Obj[];
+  records: RecordsWorkbenchMessages;
+  common: CommonMessages;
+}) {
+  const mm = records.mcp;
   if (row.type === 'tool')
     return (
       <div className="min-w-0 space-y-4">
-        <h2 className="font-bold">{row.title}</h2>
-        <ValueBlock title={t(locale, 'Description', '描述')} value={row.value.description} />
-        <ValueBlock
-          title={t(locale, 'Input schema', '输入 Schema')}
-          value={row.value.inputSchema}
-        />
-        <Detail locale={locale} value={row.value} />
+        <h2 dir="ltr" className="font-bold">
+          {row.title}
+        </h2>
+        <ValueBlock title={mm.descriptionLabel} value={row.value.description} />
+        <ValueBlock title={mm.inputSchemaLabel} value={row.value.inputSchema} />
+        <Detail records={records} common={common} value={row.value} />
       </div>
     );
   const call = row.value;
@@ -59,57 +72,53 @@ function McpDetail({ row, tools, locale }: { row: Row; tools: Obj[]; locale: Loc
   const response = call.response;
   return (
     <div className="min-w-0 space-y-4">
-      <h2 className="font-bold">{row.title}</h2>
+      <h2 dir="ltr" className="font-bold">
+        {row.title}
+      </h2>
       <p className="text-sm">
-        ID: {call.id === undefined ? t(locale, 'missing', '缺失') : pretty(call.id)}
+        ID: {call.id === undefined ? mm.idMissing : <span dir="ltr">{pretty(call.id)}</span>}
       </p>
-      <ValueBlock title={t(locale, 'Arguments', '参数')} value={argumentsValue} />
-      <ValueBlock title={t(locale, 'Input schema', '输入 Schema')} value={schema} />
+      <ValueBlock title={mm.argumentsLabel} value={argumentsValue} />
+      <ValueBlock title={mm.inputSchemaLabel} value={schema} />
       {call.request && schema === undefined && (
-        <p className="text-sm text-ink-muted">
-          {t(
-            locale,
-            'No uniquely matching tool schema was imported.',
-            '未导入唯一匹配的工具 Schema。',
-          )}
-        </p>
+        <p className="text-sm text-ink-muted">{mm.noSchemaMatch}</p>
       )}
       <ValueBlock
-        title={t(locale, 'RPC error', 'RPC 错误')}
+        title={mm.rpcErrorLabel}
         value={response && 'error' in response ? response.error : undefined}
       />
       <ValueBlock
-        title={
-          call.status === 'tool-error'
-            ? t(locale, 'Tool error result', '工具错误结果')
-            : t(locale, 'Result', '结果')
-        }
+        title={call.status === 'tool-error' ? mm.toolErrorResultLabel : mm.resultLabel}
         value={response && 'result' in response ? response.result : undefined}
       />
-      <Detail locale={locale} value={call} />
+      <Detail records={records} common={common} value={call} />
     </div>
   );
 }
 
-export default function McpTool({ locale }: { locale: Locale }) {
+export default function McpTool({ messages }: ToolViewProps) {
+  const records = messages.workbenches.records;
+  const mm = records.mcp;
+  const common = messages.workbenches.common;
   const [values, setValues] = useState<unknown[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<RecordDiagnostic[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<Row | undefined>();
   const [limit, setLimit] = useState(200);
+
   const data = useMemo(() => inspectMcp(values), [values]);
   const rows = useMemo(() => {
     const all: Row[] = [
       ...data.tools.map((tool) => ({
         type: 'tool' as const,
-        title: String(tool.name ?? '(unnamed)'),
+        title: String(tool.name ?? mm.unnamedTool),
         kind: 'tool',
         value: tool,
       })),
       ...data.calls.map((call) => ({
         type: 'call' as const,
-        title: callName(call),
+        title: str(object(call.request?.params)?.name) ?? mm.unknownTool,
         kind: call.status,
         value: call,
       })),
@@ -122,32 +131,37 @@ export default function McpTool({ locale }: { locale: Locale }) {
             : row.kind === filter)) &&
         (!query || pretty(row.value).toLowerCase().includes(query.toLowerCase())),
     );
-  }, [data, filter, query]);
+  }, [data, filter, mm.unknownTool, mm.unnamedTool, query]);
+
   const visible = rows.slice(0, limit);
   const active = visible.find((row) => row.value === selected?.value) ?? visible[0];
-  const status = (s: string) =>
-    (
-      ({
-        tool: t(locale, 'Tool definition', '工具定义'),
-        pending: t(locale, 'Awaiting response', '等待响应'),
-        orphan: t(locale, 'Unmatched response', '未匹配响应'),
-        ambiguous: t(locale, 'Duplicate ID', 'ID 重复'),
-        'rpc-error': t(locale, 'RPC error', 'RPC 错误'),
-        'tool-error': t(locale, 'Tool error (isError)', '工具错误 (isError)'),
-        result: t(locale, 'Result', '结果'),
-      }) as Record<string, string>
-    )[s] ?? s;
+
+  const status = (s: string) => {
+    switch (s) {
+      case 'tool':
+        return mm.statuses.tool;
+      case 'pending':
+        return mm.statuses.pending;
+      case 'orphan':
+        return mm.statuses.orphan;
+      case 'ambiguous':
+        return mm.statuses.ambiguous;
+      case 'rpc-error':
+        return mm.statuses.rpcError;
+      case 'tool-error':
+        return mm.statuses.toolError;
+      case 'result':
+        return mm.statuses.result;
+      default:
+        return s;
+    }
+  };
+
   return (
-    <Frame
-      title={t(locale, 'MCP inspector', 'MCP 检查器')}
-      description={t(
-        locale,
-        'Inspect imported tool definitions and recorded calls locally.',
-        '在本地查看导入的工具定义与调用记录。',
-      )}
-    >
+    <Frame title={mm.title} description={mm.description}>
       <RecordsInput
-        locale={locale}
+        records={records}
+        common={common}
         sample={sample}
         onLoad={(v, d) => {
           setValues(v);
@@ -158,14 +172,14 @@ export default function McpTool({ locale }: { locale: Locale }) {
           setFilter('all');
         }}
       />
-      <Diagnostics locale={locale} items={[...errors, ...data.diagnostics]} />
+      <Diagnostics records={records} items={[...errors, ...data.diagnosticItems]} />
       {(data.tools.length > 0 || data.calls.length > 0) && (
         <section className="neo-panel space-y-4 bg-mist-panel p-4 sm:p-5">
           <div className="flex flex-wrap gap-3">
-            <label className="text-sm font-bold">
-              {t(locale, 'Search', '搜索')}{' '}
+            <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold">
+              <span>{records.searchLabel}</span>
               <input
-                className="neo-input p-2 font-normal"
+                className="neo-input w-full min-w-0 p-2 font-normal sm:w-auto"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -174,7 +188,7 @@ export default function McpTool({ locale }: { locale: Locale }) {
               />
             </label>
             <div className="inline-flex items-center gap-2 text-sm font-bold">
-              <label htmlFor="mcp-status-filter">{t(locale, 'Filter', '筛选')}</label>
+              <label htmlFor="mcp-status-filter">{records.filterLabel}</label>
               <PixelSelect
                 id="mcp-status-filter"
                 value={filter}
@@ -183,9 +197,9 @@ export default function McpTool({ locale }: { locale: Locale }) {
                   setLimit(200);
                 }}
                 options={[
-                  { value: 'all', label: t(locale, 'All', '全部') },
+                  { value: 'all', label: records.allOption },
                   { value: 'tool', label: status('tool') },
-                  { value: 'error', label: t(locale, 'Errors', '错误') },
+                  { value: 'error', label: records.errorsOption },
                   ...['pending', 'orphan', 'ambiguous', 'rpc-error', 'tool-error', 'result'].map(
                     (s) => ({ value: s, label: status(s) }),
                   ),
@@ -195,9 +209,11 @@ export default function McpTool({ locale }: { locale: Locale }) {
             </div>
           </div>
           <p className="text-sm text-ink-muted">
-            {data.tools.length} {t(locale, 'tools', '个工具')} · {data.calls.length}{' '}
-            {t(locale, 'call records', '条调用记录')} · {rows.length}{' '}
-            {t(locale, 'shown in filter', '条符合筛选')}
+            {interpolate(mm.countSummary, {
+              tools: data.tools.length,
+              calls: data.calls.length,
+              shown: rows.length,
+            })}
           </p>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="max-h-[36rem] space-y-2 overflow-auto">
@@ -207,24 +223,28 @@ export default function McpTool({ locale }: { locale: Locale }) {
                   type="button"
                   aria-pressed={active === row}
                   onClick={() => setSelected(row)}
-                  className={`block w-full cursor-pointer break-words border-2 border-ink p-3 text-left text-sm hover:bg-mint-soft ${active === row ? 'bg-mint-soft' : 'bg-white'}`}
+                  className={`block w-full cursor-pointer break-words border-2 border-ink p-3 text-start text-sm hover:bg-mint-soft ${active === row ? 'bg-mint-soft' : 'bg-white'}`}
                 >
-                  <strong className="break-all">{row.title}</strong>
+                  <strong dir="ltr" className="break-all">
+                    {row.title}
+                  </strong>
                   <span className="block text-ink-muted">
                     {status(row.kind)}
                     {row.type === 'call' &&
-                      ` · ID: ${row.value.id === undefined ? t(locale, 'missing', '缺失') : pretty(row.value.id)}`}
+                      ` · ID: ${row.value.id === undefined ? mm.idMissing : pretty(row.value.id)}`}
                   </span>
                 </button>
               ))}
               <More
-                locale={locale}
+                records={records}
                 count={Math.min(limit, rows.length)}
                 total={rows.length}
                 onClick={() => setLimit(limit + 200)}
               />
             </div>
-            {active && <McpDetail row={active} tools={data.tools} locale={locale} />}
+            {active && (
+              <McpDetail row={active} tools={data.tools} records={records} common={common} />
+            )}
           </div>
         </section>
       )}

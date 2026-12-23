@@ -14,10 +14,36 @@ export type DataFormat = 'json' | 'yaml' | 'toml';
 export type DataValue =
   null | boolean | number | string | DataValue[] | { [key: string]: DataValue };
 
+export type DataErrorCode =
+  | 'nestingTooDeep'
+  | 'nonFiniteOrUnsafeNumber'
+  | 'negativeZeroAt'
+  | 'unsafeIntegerAt'
+  | 'unsupportedSpecialValue'
+  | 'emptyInput'
+  | 'negativeZero'
+  | 'yamlAliasesUnsupported'
+  | 'yamlTagsUnsupported'
+  | 'mappingKeysMustBeStrings'
+  | 'unsafeInteger'
+  | 'tomlNoNull'
+  | 'tomlRequiresObjectRoot'
+  | 'tomlCannotPreserve'
+  | 'externalParser';
+
 export class DataError extends Error {
-  constructor(message: string) {
+  readonly code: DataErrorCode;
+  readonly params?: Record<string, string | number>;
+
+  constructor(
+    message: string,
+    code: DataErrorCode = 'externalParser',
+    params?: Record<string, string | number>,
+  ) {
     super(message);
     this.name = 'DataError';
+    this.code = code;
+    this.params = params;
   }
 }
 
@@ -27,7 +53,11 @@ function validate(
   depth = 0,
 ): asserts value is DataValue {
   if (depth > 100)
-    throw new DataError(`Nesting exceeds 100 levels at ${path}.`);
+    throw new DataError(
+      `Nesting exceeds 100 levels at ${path}.`,
+      'nestingTooDeep',
+      { path },
+    );
   if (value === null || typeof value === 'string' || typeof value === 'boolean')
     return;
   if (typeof value === 'number') {
@@ -35,13 +65,23 @@ function validate(
       !Number.isFinite(value) ||
       (Number.isInteger(value) && !Number.isSafeInteger(value))
     )
-      throw new DataError(`Non-finite or unsafe number at ${path}.`);
+      throw new DataError(
+        `Non-finite or unsafe number at ${path}.`,
+        'nonFiniteOrUnsafeNumber',
+        { path },
+      );
     if (Object.is(value, -0))
-      throw new DataError(`Negative zero cannot be preserved at ${path}.`);
+      throw new DataError(
+        `Negative zero cannot be preserved at ${path}.`,
+        'negativeZeroAt',
+        { path },
+      );
     return;
   }
   if (typeof value === 'bigint')
-    throw new DataError(`Unsafe integer at ${path}.`);
+    throw new DataError(`Unsafe integer at ${path}.`, 'unsafeIntegerAt', {
+      path,
+    });
   if (Array.isArray(value)) {
     value.forEach((v, i) => validate(v, `${path}[${i}]`, depth + 1));
     return;
@@ -57,11 +97,14 @@ function validate(
   }
   throw new DataError(
     `Unsupported special value at ${path} (for example a date or tagged value).`,
+    'unsupportedSpecialValue',
+    { path },
   );
 }
 
 export function parseData(text: string, format: DataFormat): DataValue {
-  if (!text.trim() && format !== 'toml') throw new DataError('Input is empty.');
+  if (!text.trim() && format !== 'toml')
+    throw new DataError('Input is empty.', 'emptyInput');
   try {
     let value: unknown;
     if (format === 'toml') {
@@ -86,18 +129,26 @@ export function parseData(text: string, format: DataFormat): DataValue {
           typeof node.source === 'string' &&
           /^-0(?:\.0*)?(?:e[+-]?\d+)?$/i.test(node.source)
         )
-          throw new DataError('Negative zero cannot be preserved.');
+          throw new DataError(
+            'Negative zero cannot be preserved.',
+            'negativeZero',
+          );
         if (isAlias(node))
           throw new DataError(
             'YAML aliases are not expanded; replace aliases with explicit values.',
+            'yamlAliasesUnsupported',
           );
         if ((isMap(node) || isSeq(node) || isScalar(node)) && node.tag)
-          throw new DataError('Explicit YAML tags are not supported.');
+          throw new DataError(
+            'Explicit YAML tags are not supported.',
+            'yamlTagsUnsupported',
+          );
         if (isMap(node))
           for (const pair of node.items) {
             if (!isScalar(pair.key) || typeof pair.key.value !== 'string')
               throw new DataError(
                 'Mapping keys must be strings. Quote numeric or complex keys.',
+                'mappingKeysMustBeStrings',
               );
           }
       });
@@ -111,6 +162,7 @@ export function parseData(text: string, format: DataFormat): DataValue {
           )
             throw new DataError(
               'Unsafe integer; quote it to preserve its digits.',
+              'unsafeInteger',
             );
           return Number(v);
         }
@@ -136,12 +188,18 @@ export function parseData(text: string, format: DataFormat): DataValue {
     return value;
   } catch (error) {
     if (error instanceof DataError) throw error;
-    throw new DataError(error instanceof Error ? error.message : String(error));
+    throw new DataError(
+      error instanceof Error ? error.message : String(error),
+      'externalParser',
+    );
   }
 }
 
 function assertToml(value: DataValue, path = '$'): void {
-  if (value === null) throw new DataError(`TOML has no null value at ${path}.`);
+  if (value === null)
+    throw new DataError(`TOML has no null value at ${path}.`, 'tomlNoNull', {
+      path,
+    });
   if (Array.isArray(value))
     value.forEach((v, i) => assertToml(v, `${path}[${i}]`));
   else if (typeof value === 'object')
@@ -159,7 +217,10 @@ export function serializeData(
     return JSON.stringify(value, null, minify ? undefined : 2);
   if (format === 'yaml') return stringifyYaml(value, { lineWidth: 0 });
   if (value === null || Array.isArray(value) || typeof value !== 'object')
-    throw new DataError('TOML requires an object at the document root.');
+    throw new DataError(
+      'TOML requires an object at the document root.',
+      'tomlRequiresObjectRoot',
+    );
   assertToml(value);
   try {
     const output = stringifyToml(value);
@@ -168,10 +229,17 @@ export function serializeData(
         (d) => d.kind !== 'key-order',
       )
     )
-      throw new DataError('TOML serialization cannot preserve this structure.');
+      throw new DataError(
+        'TOML serialization cannot preserve this structure.',
+        'tomlCannotPreserve',
+      );
     return output;
   } catch (error) {
-    throw new DataError(error instanceof Error ? error.message : String(error));
+    if (error instanceof DataError) throw error;
+    throw new DataError(
+      error instanceof Error ? error.message : String(error),
+      'externalParser',
+    );
   }
 }
 

@@ -391,6 +391,7 @@ export function createSwController(env: SwEnv, config: SwConfig) {
   const assetByUrl = new Map<string, OfflineAssetEntry>(
     config.assets.map((entry) => [entry.url, entry]),
   );
+  const shellEntry = assetByUrl.get(config.shellUrl);
   const cacheName = getCacheName(config);
   let repairInFlight: Promise<OfflineAuditResult> | null = null;
 
@@ -412,6 +413,7 @@ export function createSwController(env: SwEnv, config: SwConfig) {
   }
 
   async function serveCanonicalNavigation(
+    request: Request,
     entry: OfflineAssetEntry,
   ): Promise<Response> {
     const cache = await safeOpenCache(env, cacheName);
@@ -421,32 +423,19 @@ export function createSwController(env: SwEnv, config: SwConfig) {
     }
 
     try {
-      const res = await env.fetch(entry.url, { cache: 'no-cache' });
-      let validated: Response | null = null;
-      try {
-        validated = await validateAndPrepareResponse(entry, res.clone(), config);
-      } catch {
-        validated = null;
-      }
-
-      if (validated) {
-        await safeCachePut(cache, entry.url, validated.clone());
-        return validated;
-      }
-
-      // Response did not match this SW version (e.g., server deployed v2).
-      // Do not pollute this version's cache: prefer a usable same-version shell
-      // if still cached, otherwise pass through the live online response.
-      const homeShell = entry.url !== '/' ? await safeCacheMatch(cache, '/') : undefined;
-      if (homeShell) {
-        return homeShell;
-      }
-      return res;
+      const shellRes = await env.fetch(entry.url, { cache: 'no-cache' });
+      const validated = await validateAndPrepareResponse(entry, shellRes.clone(), config);
+      await safeCachePut(cache, entry.url, validated.clone());
+      return validated;
     } catch {
-      const homeFallback = await safeCacheMatch(cache, '/');
-      if (homeFallback) {
-        return homeFallback;
-      }
+      // Shell fetch failed or did not match this SW version (e.g., server deployed v2 or
+      // transient /offline-shell failure). Never cache or return an unvalidated shell;
+      // fall back to fetching the live navigation request directly.
+    }
+
+    try {
+      return await env.fetch(request);
+    } catch {
       return new Response('Offline cache unavailable.', {
         status: 503,
         statusText: 'Service Unavailable',
@@ -495,18 +484,17 @@ export function createSwController(env: SwEnv, config: SwConfig) {
     if (request.mode === 'navigate') {
       const normalized = normalizePathname(url.pathname);
       if (routeSet.has(normalized)) {
-        const entry = assetByUrl.get(normalized);
-        if (!entry) return null;
-        return serveCanonicalNavigation(entry);
+        if (!shellEntry) return null;
+        return serveCanonicalNavigation(request, shellEntry);
       }
 
       // Unknown path: pass through to network online for real Cloudflare 404,
-      // and return status 404 HTML when offline so NotFoundPage renders locally.
+      // and return status 404 neutral shell when offline so NotFoundPage renders locally.
       return env.fetch(request).catch(async () => {
         const cache = await safeOpenCache(env, cacheName);
-        const homeFallback = await safeCacheMatch(cache, '/');
-        if (homeFallback) {
-          const html = await homeFallback.text();
+        const shellFallback = await safeCacheMatch(cache, config.shellUrl);
+        if (shellFallback) {
+          const html = await shellFallback.text();
           return new Response(html, {
             status: 404,
             statusText: 'Not Found',

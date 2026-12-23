@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { t } from '../../i18n/copy';
-import type { Locale } from '../../i18n/locale';
+import type { CommonMessages } from '../../i18n/workbenches/core/types';
+import type {
+  Base64WorkbenchMessages,
+  JwtWorkbenchMessages,
+} from '../../i18n/workbenches/crypto/types';
 import {
   KEY_STUDIO_PRESETS,
   generateStudioKey,
@@ -14,10 +17,16 @@ import {
 import { CopyButton } from '../CopyButton';
 import { AlertIcon, ArrowRightIcon, KeyIcon } from '../Icons';
 import { PixelSelect } from '../PixelControls';
-import { StableText } from '../StableText';
+import {
+  captureJwtError,
+  resolveJwtErrorText,
+  type StructuredJwtError,
+} from './error-format';
 
 interface KeyStudioTabProps {
-  locale: Locale;
+  messages: JwtWorkbenchMessages;
+  base64Errors: Base64WorkbenchMessages['errors'];
+  common: CommonMessages;
   onUseInSign: (params: {
     alg: JwsAlgorithm;
     signingKey: string;
@@ -33,23 +42,24 @@ interface KeyStudioTabProps {
 function KeyOutputBlock({
   label,
   value,
-  locale,
+  common,
   rows = 5,
 }: {
   label: string;
   value: string;
-  locale: Locale;
+  common: CommonMessages;
   rows?: number;
 }) {
   return (
-    <div className="flex flex-col border-2 border-ink bg-mist-panel p-3.5">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-col border-2 border-ink bg-mist-panel p-3.5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-[11px] font-black tracking-wide text-ink uppercase">
           {label}
         </span>
-        <CopyButton text={value} locale={locale} />
+        <CopyButton text={value} messages={common} />
       </div>
       <textarea
+        dir="ltr"
         readOnly
         rows={rows}
         value={value}
@@ -61,12 +71,14 @@ function KeyOutputBlock({
 
 function StudioResultView({
   result,
-  locale,
+  messages,
+  common,
   onUseInSign,
   onUseInVerify,
 }: {
   result: StudioKeyResult;
-  locale: Locale;
+  messages: JwtWorkbenchMessages['keys'];
+  common: CommonMessages;
   onUseInSign: KeyStudioTabProps['onUseInSign'];
   onUseInVerify: KeyStudioTabProps['onUseInVerify'];
 }) {
@@ -77,7 +89,7 @@ function StudioResultView({
     <div className="mt-4 flex flex-col gap-4">
       {/* Metadata & RFC 7638 Thumbprint Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-2 border-ink bg-mint-soft p-3.5">
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-extrabold">
+        <div dir="ltr" className="flex flex-wrap items-center gap-2 font-mono text-xs font-extrabold">
           <span className="border-[1.5px] border-ink bg-white px-2 py-0.5 text-ink">
             kty: {result.kty}
           </span>
@@ -129,10 +141,10 @@ function StudioResultView({
                   });
                 }
               }}
-              className="neo-btn-sm inline-flex h-8 cursor-pointer items-center gap-1.5 bg-mint px-3 text-xs font-extrabold text-ink"
+              className="neo-btn-sm inline-flex min-h-8 max-w-full cursor-pointer items-center justify-center gap-1.5 bg-mint px-3 py-1 text-center text-xs leading-snug font-extrabold text-ink"
             >
-              <StableText locale={locale} en="Use in Sign" zh="用于签发" />
-              <ArrowRightIcon className="h-3 w-3" />
+              <span>{messages.useInSign}</span>
+              <ArrowRightIcon className="h-3 w-3 shrink-0" />
             </button>
           )}
 
@@ -149,10 +161,10 @@ function StudioResultView({
                   );
                 }
               }}
-              className="neo-btn-sm inline-flex h-8 cursor-pointer items-center gap-1.5 bg-sky px-3 text-xs font-extrabold text-ink"
+              className="neo-btn-sm inline-flex min-h-8 max-w-full cursor-pointer items-center justify-center gap-1.5 bg-sky px-3 py-1 text-center text-xs leading-snug font-extrabold text-ink"
             >
-              <StableText locale={locale} en="Use in Verify" zh="用于验签" />
-              <ArrowRightIcon className="h-3 w-3" />
+              <span>{messages.useInVerify}</span>
+              <ArrowRightIcon className="h-3 w-3 shrink-0" />
             </button>
           )}
         </div>
@@ -162,66 +174,62 @@ function StudioResultView({
       <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-ink bg-white px-3.5 py-2.5">
         <div className="min-w-0">
           <div className="font-mono text-[10.5px] font-extrabold text-ink-subtle uppercase">
-            {t(locale, 'RFC 7638 SHA-256 JWK Thumbprint (kid)', 'RFC 7638 SHA-256 JWK 指纹 (kid)')}
+            {messages.thumbprintLabel}
           </div>
-          <div className="mt-0.5 font-mono text-xs font-black break-all text-ink">
+          <div dir="ltr" className="mt-0.5 font-mono text-xs font-black break-all text-ink">
             {result.thumbprint}
           </div>
         </div>
-        <CopyButton text={result.thumbprint} locale={locale} />
+        <CopyButton text={result.thumbprint} messages={common} />
       </div>
 
       {/* Material Blocks */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {result.secretBase64Url && (
           <KeyOutputBlock
-            label={t(locale, 'Symmetric Secret (Base64URL)', '对称密钥 (Base64URL)')}
+            label={messages.secretBase64Url}
             value={result.secretBase64Url}
-            locale={locale}
+            common={common}
             rows={3}
           />
         )}
         {result.publicJwk && (
           <KeyOutputBlock
-            label={t(locale, 'Public JWK', '公钥 JWK')}
+            label={messages.publicJwk}
             value={JSON.stringify(result.publicJwk, null, 2)}
-            locale={locale}
+            common={common}
             rows={6}
           />
         )}
         {result.jwks && (
           <KeyOutputBlock
-            label={t(locale, 'JWKS JSON (RFC 7517)', 'JWKS JSON (RFC 7517)')}
+            label={messages.jwksJson}
             value={JSON.stringify(result.jwks, null, 2)}
-            locale={locale}
+            common={common}
             rows={6}
           />
         )}
         {result.privateJwk && (
           <KeyOutputBlock
-            label={
-              result.isSymmetric
-                ? t(locale, 'Symmetric JWK (oct)', '对称密钥 JWK (oct)')
-                : t(locale, 'Private JWK', '私钥 JWK')
-            }
+            label={result.isSymmetric ? messages.symmetricJwk : messages.privateJwk}
             value={JSON.stringify(result.privateJwk, null, 2)}
-            locale={locale}
+            common={common}
             rows={6}
           />
         )}
         {result.publicPem && (
           <KeyOutputBlock
-            label={t(locale, 'SPKI Public PEM', 'SPKI 公钥 PEM')}
+            label={messages.publicPem}
             value={result.publicPem}
-            locale={locale}
+            common={common}
             rows={6}
           />
         )}
         {result.privatePem && (
           <KeyOutputBlock
-            label={t(locale, 'PKCS#8 Private PEM', 'PKCS#8 私钥 PEM')}
+            label={messages.privatePem}
             value={result.privatePem}
-            locale={locale}
+            common={common}
             rows={6}
           />
         )}
@@ -230,17 +238,24 @@ function StudioResultView({
   );
 }
 
-export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTabProps) {
+export function KeyStudioTab({
+  messages,
+  base64Errors,
+  common,
+  onUseInSign,
+  onUseInVerify,
+}: KeyStudioTabProps) {
+  const m = messages.keys;
   const [preset, setPreset] = useState<KeyStudioPreset>('ES256');
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState<StudioKeyResult | null>(null);
-  const [genError, setGenError] = useState<string | null>(null);
+  const [genError, setGenError] = useState<StructuredJwtError | null>(null);
 
   const [convertInput, setConvertInput] = useState('');
   const [hintAlg, setHintAlg] = useState('');
   const [converting, setConverting] = useState(false);
   const [converted, setConverted] = useState<StudioKeyResult | null>(null);
-  const [convertError, setConvertError] = useState<string | null>(null);
+  const [convertError, setConvertError] = useState<StructuredJwtError | null>(null);
 
   async function handleGenerate() {
     setGenerating(true);
@@ -250,7 +265,7 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
       setGenerated(res);
     } catch (err) {
       setGenerated(null);
-      setGenError(err instanceof Error ? err.message : 'Key generation failed.');
+      setGenError(captureJwtError(err));
     } finally {
       setGenerating(false);
     }
@@ -264,7 +279,7 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
       setConverted(res);
     } catch (err) {
       setConverted(null);
-      setConvertError(err instanceof Error ? err.message : 'Key inspection/conversion failed.');
+      setConvertError(captureJwtError(err));
     } finally {
       setConverting(false);
     }
@@ -273,25 +288,15 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
   return (
     <div className="flex flex-col gap-5">
       {/* Section 1: Generate Key / Key Pair */}
-      <section className="neo-panel bg-white p-5">
+      <section className="neo-panel min-w-0 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-black tracking-wide text-ink uppercase">
-              <StableText
-                locale={locale}
-                en="Generate Key / Key Pair (Web Crypto)"
-                zh="生成密钥 / 密钥对 (Web Crypto)"
-              />
+              {m.generateTitle}
             </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {t(
-                locale,
-                'Generates extractable keys locally with auto-computed RFC 7638 SHA-256 JWK Thumbprint as kid.',
-                '全部在浏览器 Web Crypto 本地生成，并自动计算 RFC 7638 SHA-256 JWK 指纹作为 kid。',
-              )}
-            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">{m.generateSubtitle}</p>
           </div>
-          <span lang="en" className="font-mono text-[11px] font-bold text-ink-subtle">
+          <span lang="en" dir="ltr" className="font-mono text-[11px] font-bold text-ink-subtle">
             RFC 7517 · RFC 7638
           </span>
         </div>
@@ -299,24 +304,24 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <PixelSelect
             testId="key-studio-preset"
-            ariaLabel={t(locale, 'Key algorithm preset', '密钥算法预设')}
+            ariaLabel={m.presetAriaLabel}
             value={preset}
             onValueChange={setPreset}
             groups={[
               {
-                label: t(locale, 'Asymmetric Signing (JWS)', '非对称签名 (JWS)'),
+                label: m.groupAsymmetricSig,
                 options: KEY_STUDIO_PRESETS.filter((p) => p.group === 'asymmetric-sig').map(
                   (p) => ({ value: p.id, label: p.label }),
                 ),
               },
               {
-                label: t(locale, 'Asymmetric Encryption (JWE)', '非对称加密 (JWE)'),
+                label: m.groupAsymmetricEnc,
                 options: KEY_STUDIO_PRESETS.filter((p) => p.group === 'asymmetric-enc').map(
                   (p) => ({ value: p.id, label: p.label }),
                 ),
               },
               {
-                label: t(locale, 'Symmetric (oct)', '对称密钥 (oct)'),
+                label: m.groupSymmetric,
                 options: KEY_STUDIO_PRESETS.filter((p) => p.group === 'symmetric').map((p) => ({
                   value: p.id,
                   label: p.label,
@@ -331,31 +336,45 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
             data-testid="key-studio-generate"
             disabled={generating}
             onClick={() => void handleGenerate()}
-            className="neo-btn inline-flex h-10 cursor-pointer items-center justify-center gap-2 bg-mint px-5 text-xs font-black text-ink hover:bg-mint-hover sm:text-sm"
+            className="neo-btn inline-flex min-h-10 max-w-full cursor-pointer items-center justify-center gap-2 bg-mint px-5 py-1.5 text-center text-xs leading-snug font-black text-ink hover:bg-mint-hover sm:text-sm"
           >
             <KeyIcon className="h-4 w-4 shrink-0" />
-            <StableText
-              locale={locale}
-              en={generating ? 'Generating...' : 'Generate Locally'}
-              zh={generating ? '生成中...' : '本地生成密钥'}
-            />
+            <span>{generating ? m.generating : m.generateButton}</span>
           </button>
         </div>
 
         {genError && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 border-2 border-ink bg-rose-soft p-3.5 font-mono text-xs font-bold text-ink"
+            className="mt-4 flex items-start gap-2.5 border-2 border-ink bg-rose-soft p-3.5 text-xs font-bold text-ink"
           >
             <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{genError}</span>
+            <span className="min-w-0 break-words">
+              {(() => {
+                const resolved = resolveJwtErrorText(genError, messages.errors, base64Errors);
+                if (resolved.localized) {
+                  return `${m.generateError} ${resolved.localized}`;
+                }
+                return (
+                  <>
+                    {m.generateError}
+                    {resolved.rawDetail && (
+                      <span dir="ltr" className="ms-1.5 font-mono">
+                        {resolved.rawDetail}
+                      </span>
+                    )}
+                  </>
+                );
+              })()}
+            </span>
           </div>
         )}
 
         {generated && (
           <StudioResultView
             result={generated}
-            locale={locale}
+            messages={m}
+            common={common}
             onUseInSign={onUseInSign}
             onUseInVerify={onUseInVerify}
           />
@@ -363,90 +382,88 @@ export function KeyStudioTab({ locale, onUseInSign, onUseInVerify }: KeyStudioTa
       </section>
 
       {/* Section 2: PEM <-> JWK Converter & Inspector */}
-      <section className="neo-panel bg-white p-5">
+      <section className="neo-panel min-w-0 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-black tracking-wide text-ink uppercase">
-              <StableText
-                locale={locale}
-                en="PEM <-> JWK Converter & Inspector"
-                zh="PEM <-> JWK 互转与解析"
-              />
+              {m.convertTitle}
             </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {t(
-                locale,
-                'Paste SPKI Public PEM, PKCS#8 Private PEM, X.509 Certificate PEM, JWK JSON, or JWKS JSON to inspect metadata, compute its RFC 7638 thumbprint, and convert formats.',
-                '粘贴 SPKI 公钥 PEM、PKCS#8 私钥 PEM、X.509 证书 PEM、JWK 或 JWKS JSON，即时解析参数、计算 RFC 7638 指纹并转换格式。',
-              )}
-            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">{m.convertSubtitle}</p>
           </div>
           {generated?.publicPem && (
             <button
               type="button"
               onClick={() => setConvertInput(generated.publicPem ?? '')}
-              className="neo-btn-sm h-8 cursor-pointer bg-mist-panel px-2.5 text-xs font-bold text-ink hover:bg-mint/40"
+              className="neo-btn-sm min-h-8 max-w-full cursor-pointer bg-mist-panel px-2.5 py-1 text-center text-xs leading-snug font-bold text-ink hover:bg-mint/40"
             >
-              <StableText
-                locale={locale}
-                en="Load generated PEM"
-                zh="填入上方生成的 PEM"
-              />
+              {m.loadGeneratedPem}
             </button>
           )}
         </div>
 
         <textarea
           data-testid="key-studio-convert-input"
+          dir="ltr"
           value={convertInput}
           onChange={(e) => setConvertInput(e.target.value)}
           rows={6}
           spellCheck={false}
-          placeholder={t(
-            locale,
-            'Paste PEM (-----BEGIN PUBLIC KEY----- / PRIVATE KEY / CERTIFICATE) or JWK JSON...',
-            '粘贴 PEM（PUBLIC KEY / PRIVATE KEY / CERTIFICATE）或 JWK JSON...',
-          )}
+          placeholder={m.convertPlaceholder}
           className="neo-input mt-3 w-full p-3.5 font-mono text-xs leading-5 text-ink placeholder:text-ink-subtle"
         />
 
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
           <input
+            dir="ltr"
             type="text"
             value={hintAlg}
             onChange={(e) => setHintAlg(e.target.value)}
-            placeholder={t(locale, 'Optional alg hint (e.g. PS256, RSA-OAEP-256)', '可选算法提示（如 PS256、RSA-OAEP-256）')}
-            className="neo-input h-10 flex-1 px-3 font-mono text-xs sm:max-w-xs"
+            placeholder={m.algHintPlaceholder}
+            className="neo-input h-10 w-full min-w-0 flex-1 px-3 font-mono text-xs sm:max-w-xs"
           />
           <button
             type="button"
             data-testid="key-studio-convert-submit"
             disabled={converting || !convertInput.trim()}
             onClick={() => void handleConvert()}
-            className="neo-btn inline-flex h-10 cursor-pointer items-center gap-2 bg-sky px-5 text-xs font-black text-ink sm:text-sm"
+            className="neo-btn inline-flex min-h-10 max-w-full cursor-pointer items-center justify-center gap-2 bg-sky px-5 py-1.5 text-center text-xs leading-snug font-black text-ink sm:text-sm"
           >
-            <StableText
-              locale={locale}
-              en={converting ? 'Inspecting...' : 'Inspect & Convert'}
-              zh={converting ? '解析中...' : '解析并转换'}
-            />
+            {converting ? m.inspecting : m.inspectButton}
           </button>
         </div>
 
         {convertError && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 border-2 border-ink bg-rose-soft p-3.5 font-mono text-xs font-bold text-ink"
+            className="mt-4 flex items-start gap-2.5 border-2 border-ink bg-rose-soft p-3.5 text-xs font-bold text-ink"
           >
             <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{convertError}</span>
+            <span className="min-w-0 break-words">
+              {(() => {
+                const resolved = resolveJwtErrorText(convertError, messages.errors, base64Errors);
+                if (resolved.localized) {
+                  return `${m.convertError} ${resolved.localized}`;
+                }
+                return (
+                  <>
+                    {m.convertError}
+                    {resolved.rawDetail && (
+                      <span dir="ltr" className="ms-1.5 font-mono">
+                        {resolved.rawDetail}
+                      </span>
+                    )}
+                  </>
+                );
+              })()}
+            </span>
           </div>
         )}
 
         {converted && (
           <StudioResultView
             result={converted}
-            locale={locale}
+            messages={m}
+            common={common}
             onUseInSign={onUseInSign}
             onUseInVerify={onUseInVerify}
           />

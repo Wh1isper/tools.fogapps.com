@@ -1,4 +1,4 @@
-import { identifier, object, pretty, str, type Obj } from './records';
+import { identifier, object, pretty, str, type Obj, type RecordDiagnostic } from './records';
 
 export interface TraceEntry {
   name: string;
@@ -34,9 +34,14 @@ export function tracePreview(entry: TraceEntry): string {
   return text.replace(/\s+/g, ' ').slice(0, 180);
 }
 
-export function inspectTrace(values: unknown[]): { entries: TraceEntry[]; diagnostics: string[] } {
+export function inspectTrace(values: unknown[]): {
+  entries: TraceEntry[];
+  diagnostics: string[];
+  diagnosticItems: RecordDiagnostic[];
+} {
   const entries: TraceEntry[] = [];
   const diagnostics: string[] = [];
+  const diagnosticItems: RecordDiagnostic[] = [];
   const add = (o: Obj, kind: string, name: string, callId?: unknown, resultId?: unknown) => {
     const start = typeof o.start_time === 'string' ? Date.parse(o.start_time) : NaN;
     const end = typeof o.end_time === 'string' ? Date.parse(o.end_time) : NaN;
@@ -136,8 +141,15 @@ export function inspectTrace(values: unknown[]): { entries: TraceEntry[]; diagno
       entries[b[0]].match = a[0];
     } else if (a.length > 1 || b.length > 1) {
       diagnostics.push(`Duplicate tool id ${id}; records were not paired.`);
-    } else diagnostics.push(`Unmatched tool id ${id}.`);
+      diagnosticItems.push({ code: 'duplicateToolId', id });
+    } else {
+      diagnostics.push(`Unmatched tool id ${id}.`);
+      diagnosticItems.push({ code: 'unmatchedToolId', id });
+    }
   }
-  if (!entries.length && values.length) diagnostics.push('No supported messages or spans found.');
-  return { entries, diagnostics };
+  if (!entries.length && values.length) {
+    diagnostics.push('No supported messages or spans found.');
+    diagnosticItems.push({ code: 'noSupportedTrace' });
+  }
+  return { entries, diagnostics, diagnosticItems };
 }

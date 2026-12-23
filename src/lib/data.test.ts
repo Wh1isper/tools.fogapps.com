@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { compareData, parseData, previewData, serializeData } from './data';
+import {
+  DataError,
+  compareData,
+  parseData,
+  previewData,
+  serializeData,
+} from './data';
 
 test('converts nested structures between JSON, YAML and TOML', () => {
   const value = parseData(
@@ -72,4 +78,24 @@ test('previews distinguish strings and null, and remain bounded for long values'
   expect(previewData('null')).toBe('"null"');
   expect(previewData({ text: 'x'.repeat(10000) }, 40)).toHaveLength(40);
   expect(previewData({ text: 'x'.repeat(10000) }, 40)).toMatch(/…$/);
+});
+
+test('emits typed DataError codes and params for own validation rules while preserving parser errors', () => {
+  const capture = (fn: () => unknown): DataError => {
+    try {
+      fn();
+    } catch (err) {
+      expect(err).toBeInstanceOf(DataError);
+      return err as DataError;
+    }
+    throw new Error('Expected DataError');
+  };
+
+  expect(capture(() => parseData('   ', 'json')).code).toBe('emptyInput');
+  expect(capture(() => serializeData([1, 2], 'toml')).code).toBe('tomlRequiresObjectRoot');
+  const tomlNull = capture(() => serializeData({ a: null }, 'toml'));
+  expect(tomlNull.code).toBe('tomlNoNull');
+  expect(tomlNull.params).toEqual({ path: '$["a"]' });
+  expect(capture(() => parseData('-0', 'json')).code).toBe('negativeZero');
+  expect(capture(() => parseData('{bad', 'json')).code).toBe('externalParser');
 });

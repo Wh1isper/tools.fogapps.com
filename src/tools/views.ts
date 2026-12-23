@@ -1,8 +1,14 @@
 import type { ComponentType } from 'react';
-import type { Locale } from '../i18n/locale';
+import type { LocaleId } from '../i18n/locale';
+import type { AppMessages } from '../i18n/messages/en';
 import type { ToolId } from './registry';
 
-export type ToolViewComponent = ComponentType<{ locale: Locale }>;
+export interface ToolViewProps {
+  locale: LocaleId;
+  messages: AppMessages;
+}
+
+export type ToolViewComponent = ComponentType<ToolViewProps>;
 export type ToolLoader = () => Promise<{ default: ToolViewComponent }>;
 
 // Keep metadata independent of React so the static renderer can consume the registry.

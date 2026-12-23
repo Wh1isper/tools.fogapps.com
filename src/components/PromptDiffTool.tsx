@@ -1,43 +1,58 @@
 import { useState } from 'react';
-import type { Locale } from '../i18n/locale';
-import { comparePrompts, formatChange, type DiffMode, type PromptDiff } from '../lib/prompt-diff';
+import {
+  PromptDiffError,
+  comparePrompts,
+  formatChange,
+  type DiffMode,
+  type PromptDiff,
+  type PromptDiffErrorCode,
+} from '../lib/prompt-diff';
+import type { ToolViewProps } from '../tools/views';
 import { CopyButton } from './CopyButton';
 import { PixelCheckbox, PixelSelect } from './PixelControls';
 
-export default function PromptDiffTool({ locale }: { locale: Locale }) {
-  const t = (en: string, zh: string) => (locale === 'zh' ? zh : en);
+export default function PromptDiffTool({ messages }: ToolViewProps) {
+  const m = messages.workbenches.promptDiff;
+  const common = messages.workbenches.common;
   const [before, setBefore] = useState('');
   const [after, setAfter] = useState('');
   const [mode, setMode] = useState<DiffMode>('line');
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [result, setResult] = useState<PromptDiff | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ code?: PromptDiffErrorCode; detail?: string } | null>(null);
+
   function changed() {
     setResult(null);
-    setError('');
+    setError(null);
   }
+
   function run() {
     try {
       setResult(comparePrompts(before, after, mode, ignoreWhitespace));
-      setError('');
+      setError(null);
     } catch (e) {
       setResult(null);
-      setError(e instanceof Error ? e.message : 'Comparison failed');
+      if (e instanceof PromptDiffError) {
+        setError({ code: e.code });
+      } else {
+        setError({ detail: e instanceof Error ? e.message : undefined });
+      }
     }
   }
+
   const plain = result?.changes.map((change) => formatChange(change, mode)).join('') ?? '';
   const button = 'neo-btn-sm h-9 bg-white px-3 text-xs font-bold';
+
   return (
     <div className="flex flex-col gap-5">
       <section className="neo-panel bg-white p-5 sm:p-6">
-        <h1 className="text-2xl font-black">{t('Prompt Diff', '提示词对比')}</h1>
-        <p className="mt-2 text-sm text-ink-muted">
-          {t('Compare two texts locally by line or word.', '在本地按行或按词对比两段文本。')}
-        </p>
+        <h1 className="text-2xl font-black">{m.title}</h1>
+        <p className="mt-2 text-sm text-ink-muted">{m.subtitle}</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className="block text-sm font-bold">
-            {t('Original', '原文')}
+            {m.originalLabel}
             <textarea
+              dir="auto"
               value={before}
               onChange={(e) => {
                 setBefore(e.target.value);
@@ -48,8 +63,9 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
             />
           </label>
           <label className="block text-sm font-bold">
-            {t('Revised', '修改后')}
+            {m.revisedLabel}
             <textarea
+              dir="auto"
               value={after}
               onChange={(e) => {
                 setAfter(e.target.value);
@@ -62,6 +78,7 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
+            type="button"
             className={button}
             onClick={() => {
               setBefore('Summarize the text.\nUse three bullets.');
@@ -69,9 +86,10 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
               changed();
             }}
           >
-            {t('Sample', '示例')}
+            {common.sample}
           </button>
           <button
+            type="button"
             className={button}
             onClick={() => {
               setBefore(after);
@@ -79,24 +97,25 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
               changed();
             }}
           >
-            {t('Swap', '交换')}
+            {common.swap}
           </button>
           <button
+            type="button"
             className={button}
             onClick={() => {
               setBefore('');
               setAfter('');
               setResult(null);
-              setError('');
+              setError(null);
             }}
           >
-            {t('Clear', '清空')}
+            {common.clear}
           </button>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
           <div className="inline-flex items-center gap-2">
             <label htmlFor="prompt-diff-mode" className="font-bold">
-              {t('Compare by', '对比单位')}
+              {m.compareByLabel}
             </label>
             <PixelSelect
               id="prompt-diff-mode"
@@ -106,8 +125,8 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
                 changed();
               }}
               options={[
-                { value: 'line', label: t('Line', '行') },
-                { value: 'word', label: t('Word', '词') },
+                { value: 'line', label: m.modeLine },
+                { value: 'word', label: m.modeWord },
               ]}
               className="h-9 min-w-[5.5rem]"
             />
@@ -119,40 +138,44 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
               changed();
             }}
           >
-            {mode === 'line'
-              ? t('Ignore line-edge whitespace', '忽略行首尾空白')
-              : t('Ignore whitespace differences', '忽略空白差异')}
+            {mode === 'line' ? m.ignoreLineEdge : m.ignoreWhitespace}
           </PixelCheckbox>
-          <button className="neo-btn-sm h-9 bg-mint px-4 text-sm font-bold" onClick={run}>
-            {t('Compare', '对比')}
+          <button type="button" className="neo-btn-sm h-9 bg-mint px-4 text-sm font-bold" onClick={run}>
+            {m.compareButton}
           </button>
         </div>
         {error && (
-          <p role="alert" className="mt-3 text-sm">
-            {t(error, '对比失败：输入可能过大或计算超时，请缩短文本。')}
-          </p>
+          <div role="alert" className="mt-3 text-sm">
+            <p className="font-semibold text-red-700">
+              {error.code ? m.errors[error.code] : m.errorMessage}
+            </p>
+            {!error.code && error.detail && (
+              <p dir="ltr" className="mt-1 font-mono text-xs text-ink-muted">
+                {error.detail}
+              </p>
+            )}
+          </div>
         )}
       </section>
       <section className="neo-panel min-w-0 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-black">{t('Comparison', '对比结果')}</h2>
-          <CopyButton locale={locale} text={plain} />
+          <h2 className="text-lg font-black">{m.resultTitle}</h2>
+          <CopyButton messages={common} text={plain} />
         </div>
         {!result ? (
-          <p className="mt-3 text-sm text-ink-muted">
-            {t('Enter text and select Compare.', '输入文本后点击对比。')}
-          </p>
+          <p className="mt-3 text-sm text-ink-muted">{m.emptyHint}</p>
         ) : (
           <>
             <p className="mt-3 text-sm font-bold">
-              +{result.added} / −{result.removed}{' '}
-              {mode === 'line'
-                ? t('lines', '行')
-                : t('word / punctuation / whitespace tokens', '词 / 标点 / 空白片段')}
+              <span dir="ltr">
+                +{result.added} / −{result.removed}
+              </span>{' '}
+              {mode === 'line' ? m.unitLines : m.unitWords}
             </p>
             <div
+              dir="auto"
               className="mt-3 max-h-[36rem] overflow-auto whitespace-pre-wrap break-words border-2 border-ink/20 p-3 font-mono text-sm"
-              aria-label={t('Diff output', '对比结果')}
+              aria-label={m.outputAriaLabel}
             >
               {result.changes.map((change, index) => (
                 <span
@@ -160,13 +183,7 @@ export default function PromptDiffTool({ locale }: { locale: Locale }) {
                   className={
                     change.added ? 'bg-mint' : change.removed ? 'bg-red-200 line-through' : ''
                   }
-                  title={
-                    change.added
-                      ? t('Added', '新增')
-                      : change.removed
-                        ? t('Removed', '删除')
-                        : undefined
-                  }
+                  title={change.added ? m.addedTitle : change.removed ? m.removedTitle : undefined}
                 >
                   {mode === 'line' ? formatChange(change, mode) : change.value}
                 </span>

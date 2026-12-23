@@ -1,5 +1,7 @@
 import * as SelectPrimitive from '@radix-ui/react-select';
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -9,6 +11,31 @@ import {
   type ReactNode,
 } from 'react';
 import { PixelCheckIcon, PixelChevronDownIcon, PixelChevronUpIcon } from './Icons';
+
+export interface PixelUiContextValue {
+  dir: 'ltr' | 'rtl';
+  comboboxToggleLabel: string;
+  comboboxEmptyText: string;
+}
+
+const PixelUiContext = createContext<PixelUiContextValue>({
+  dir: 'ltr',
+  comboboxToggleLabel: 'Toggle suggestions',
+  comboboxEmptyText: 'No matching suggestions',
+});
+
+export function PixelUiProvider({
+  dir,
+  comboboxToggleLabel,
+  comboboxEmptyText,
+  children,
+}: PixelUiContextValue & { children: ReactNode }) {
+  const value = useMemo(
+    () => ({ dir, comboboxToggleLabel, comboboxEmptyText }),
+    [dir, comboboxToggleLabel, comboboxEmptyText],
+  );
+  return <PixelUiContext.Provider value={value}>{children}</PixelUiContext.Provider>;
+}
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -31,13 +58,14 @@ export interface PixelSelectProps<T extends string = string> {
   ariaLabelledBy?: string;
   placeholder?: string;
   disabled?: boolean;
+  dir?: 'ltr' | 'rtl';
   className?: string;
   contentClassName?: string;
   testId?: string;
 }
 
 const ITEM_CLASS =
-  'relative flex w-full cursor-pointer select-none items-start justify-between gap-2.5 px-2.5 py-2 text-left text-xs leading-snug font-bold text-ink outline-none sm:text-[13px] ' +
+  'relative flex w-full cursor-pointer select-none items-start justify-between gap-2.5 px-2.5 py-2 text-start text-xs leading-snug font-bold text-ink outline-none sm:text-[13px] ' +
   'data-[highlighted]:bg-mint-soft data-[highlighted]:text-ink data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2 data-[highlighted]:outline-ink ' +
   'data-[state=checked]:bg-mint data-[state=checked]:font-black data-[state=checked]:data-[highlighted]:bg-mint-hover ' +
   'data-[disabled]:cursor-not-allowed data-[disabled]:bg-mist-panel data-[disabled]:text-ink-subtle data-[disabled]:line-through data-[disabled]:opacity-55';
@@ -74,12 +102,16 @@ export function PixelSelect<T extends string = string>({
   ariaLabelledBy,
   placeholder,
   disabled,
+  dir,
   className = '',
   contentClassName = '',
   testId,
 }: PixelSelectProps<T>) {
+  const ui = useContext(PixelUiContext);
+
   return (
     <SelectPrimitive.Root
+      dir={dir ?? ui.dir}
       value={value}
       onValueChange={(next) => onValueChange(next as T)}
       disabled={disabled}
@@ -89,7 +121,7 @@ export function PixelSelect<T extends string = string>({
         data-testid={testId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
-        className={`neo-input group inline-flex h-9 max-w-full cursor-pointer items-center justify-between gap-2 px-2.5 text-left text-sm font-bold text-ink select-none hover:shadow-[2px_2px_0_#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink data-[state=open]:bg-mist-panel data-[state=open]:shadow-[3px_3px_0_#111111] disabled:cursor-not-allowed disabled:opacity-55 ${className}`}
+        className={`neo-input group inline-flex h-9 max-w-full cursor-pointer items-center justify-between gap-2 px-2.5 text-start text-sm font-bold text-ink select-none hover:shadow-[2px_2px_0_#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink data-[state=open]:bg-mist-panel data-[state=open]:shadow-[3px_3px_0_#111111] disabled:cursor-not-allowed disabled:opacity-55 ${className}`}
       >
         <span className="min-w-0 flex-1 truncate">
           <SelectPrimitive.Value placeholder={placeholder} />
@@ -172,6 +204,7 @@ export interface PixelComboboxProps {
   ariaLabel?: string;
   toggleAriaLabel?: string;
   emptyText?: string;
+  inputDir?: 'ltr' | 'rtl';
   className?: string;
 }
 
@@ -186,10 +219,14 @@ export function PixelCombobox({
   options,
   placeholder,
   ariaLabel,
-  toggleAriaLabel = 'Toggle suggestions',
-  emptyText = 'No matching suggestions',
+  toggleAriaLabel,
+  emptyText,
+  inputDir = 'ltr',
   className = '',
 }: PixelComboboxProps) {
+  const ui = useContext(PixelUiContext);
+  const resolvedToggleLabel = toggleAriaLabel ?? ui.comboboxToggleLabel;
+  const resolvedEmptyText = emptyText ?? ui.comboboxEmptyText;
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -288,6 +325,7 @@ export function PixelCombobox({
           ref={inputRef}
           id={id}
           type="text"
+          dir={inputDir}
           role="combobox"
           aria-label={ariaLabel}
           aria-expanded={open}
@@ -314,7 +352,7 @@ export function PixelCombobox({
         <button
           type="button"
           tabIndex={-1}
-          aria-label={toggleAriaLabel}
+          aria-label={resolvedToggleLabel}
           aria-expanded={open}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
@@ -329,7 +367,7 @@ export function PixelCombobox({
               inputRef.current?.focus();
             }
           }}
-          className="inline-flex w-9 shrink-0 cursor-pointer items-center justify-center border-l-2 border-ink bg-mist-panel text-ink hover:bg-mint-soft"
+          className="inline-flex w-9 shrink-0 cursor-pointer items-center justify-center border-s-2 border-ink bg-mist-panel text-ink hover:bg-mint-soft"
         >
           <PixelChevronDownIcon
             className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -344,7 +382,7 @@ export function PixelCombobox({
           className="absolute right-0 left-0 z-50 mt-1.5 max-h-60 overflow-y-auto border-2 border-ink bg-white p-1 shadow-[4px_4px_0_#111111]"
         >
           {filtered.length === 0 ? (
-            <li className="px-2.5 py-2 font-mono text-xs text-ink-subtle">{emptyText}</li>
+            <li className="px-2.5 py-2 font-mono text-xs text-ink-subtle">{resolvedEmptyText}</li>
           ) : (
             filtered.map((option, idx) => {
               const isSelected = option === value;
@@ -354,6 +392,7 @@ export function PixelCombobox({
                   key={option}
                   id={`${listboxId}-opt-${idx}`}
                   role="option"
+                  dir={inputDir}
                   aria-selected={isSelected}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => selectOption(option)}

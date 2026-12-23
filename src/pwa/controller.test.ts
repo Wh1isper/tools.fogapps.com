@@ -487,4 +487,34 @@ describe('PwaController silent offline sync, install flow, updates, and recovery
       }
     }
   });
+
+  test('early init captures beforeinstallprompt before UI mounts, stays idempotent, and does not register SW on normal visits', async () => {
+    const harness = createTestController();
+    // Simulate main.tsx calling pwaController.init() before await loadMessages(...)
+    harness.controller.init();
+
+    const promptEvent = {
+      preventDefault: vi.fn(),
+      prompt: vi.fn(async () => {}),
+      userChoice: Promise.resolve({ outcome: 'dismissed' as const, platform: 'web' }),
+    } as unknown as BeforeInstallPromptEvent;
+    harness.emitWindowEvent('beforeinstallprompt', promptEvent);
+
+    // Simulate App.tsx calling init() again on mount
+    harness.controller.init();
+    await Promise.resolve();
+
+    expect(promptEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(harness.controller.getSnapshot().installState).toBe('prompt-available');
+    expect(harness.registerSpy).not.toHaveBeenCalled();
+
+    // Verify main.tsx initializes the shared pwaController before awaiting loadMessages
+    const mainSource = fs.readFileSync(path.resolve(process.cwd(), 'src/main.tsx'), 'utf8');
+    const initIndex = mainSource.indexOf('pwaController.init()');
+    const loadIndex = mainSource.indexOf('await loadMessages(');
+    expect(initIndex).toBeGreaterThan(-1);
+    expect(loadIndex).toBeGreaterThan(initIndex);
+
+    harness.controller.dispose();
+  });
 });

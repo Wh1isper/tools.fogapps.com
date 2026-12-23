@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { t } from '../i18n/copy';
-import type { Locale } from '../i18n/locale';
 import {
+  Base64Error,
   bytesToDataUrl,
   bytesToHex,
   decodeBase64ToBytes,
@@ -14,6 +13,7 @@ import {
   type Base64LineWrap,
   type Base64Variant,
 } from '../lib/base64';
+import type { ToolViewProps } from '../tools/views';
 import { CopyButton } from './CopyButton';
 import {
   AlertIcon,
@@ -23,15 +23,14 @@ import {
   UploadIcon,
 } from './Icons';
 import { PixelCheckbox } from './PixelControls';
-import { StableText } from './StableText';
-
-interface Base64ToolProps {
-  locale: Locale;
-}
 
 type WorkbenchMode = 'text' | 'file';
 type DataFormat = 'utf8' | 'hex';
 type EditDirection = 'encode' | 'decode';
+
+type Base64ErrorState =
+  | { code: Base64Error['code'] }
+  | { fallback: 'encode' | 'decode' | 'fileDecode'; detail?: string };
 
 const SAMPLE_UTF8 = 'Hello from tools.fogapps.com! 你好世界 — RFC 4648 Base64 & Base64URL.';
 const SAMPLE_HEX = '89 50 4e 47 0d 0a 1a 0a de ad be ef';
@@ -39,7 +38,9 @@ const SAMPLE_HEX = '89 50 4e 47 0d 0a 1a 0a de ad be ef';
 const SAMPLE_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAF0lEQVR4nGP8z8DwnwEPYMQrxkANAAAl4wIFM4cJ9wAAAABJRU5ErkJggg==';
 
-export function Base64Tool({ locale }: Base64ToolProps) {
+export function Base64Tool({ messages }: ToolViewProps) {
+  const m = messages.workbenches.base64;
+  const common = messages.workbenches.common;
   const [mode, setMode] = useState<WorkbenchMode>('text');
 
   // Mode A state
@@ -64,7 +65,7 @@ export function Base64Tool({ locale }: Base64ToolProps) {
     base64: string;
     dataUrl: string;
   } | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<{ detail?: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Mode B — Decode Data URL / Base64 to file state
@@ -75,7 +76,7 @@ export function Base64Tool({ locale }: Base64ToolProps) {
   const conversion = useMemo(() => {
     if (direction === 'encode') {
       if (!plainInput) {
-        return { plain: '', encoded: '', bytesCount: 0, error: null as string | null };
+        return { plain: '', encoded: '', bytesCount: 0, error: null as Base64ErrorState | null };
       }
       try {
         const bytes =
@@ -89,12 +90,23 @@ export function Base64Tool({ locale }: Base64ToolProps) {
           plain: plainInput,
           encoded: '',
           bytesCount: 0,
-          error: err instanceof Error ? err.message : 'Encoding failed.',
+          error:
+            err instanceof Base64Error
+              ? ({ code: err.code } as Base64ErrorState)
+              : ({
+                  fallback: 'encode',
+                  detail: err instanceof Error ? err.message : undefined,
+                } as Base64ErrorState),
         };
       }
     } else {
       if (!base64Input.trim()) {
-        return { plain: '', encoded: base64Input, bytesCount: 0, error: null as string | null };
+        return {
+          plain: '',
+          encoded: base64Input,
+          bytesCount: 0,
+          error: null as Base64ErrorState | null,
+        };
       }
       try {
         const bytes = decodeBase64ToBytes(base64Input, {
@@ -116,7 +128,13 @@ export function Base64Tool({ locale }: Base64ToolProps) {
           plain: '',
           encoded: base64Input,
           bytesCount: 0,
-          error: err instanceof Error ? err.message : 'Decoding failed.',
+          error:
+            err instanceof Base64Error
+              ? ({ code: err.code } as Base64ErrorState)
+              : ({
+                  fallback: 'decode',
+                  detail: err instanceof Error ? err.message : undefined,
+                } as Base64ErrorState),
         };
       }
     }
@@ -125,7 +143,7 @@ export function Base64Tool({ locale }: Base64ToolProps) {
   // Derived Mode B decoded file state
   const decodedFileResult = useMemo(() => {
     if (!decodeFileText.trim()) {
-      return { payload: null, error: null as string | null };
+      return { payload: null, error: null as Base64ErrorState | null };
     }
     try {
       const payload = parseDataUrlOrBase64(decodeFileText);
@@ -133,7 +151,13 @@ export function Base64Tool({ locale }: Base64ToolProps) {
     } catch (err) {
       return {
         payload: null,
-        error: err instanceof Error ? err.message : 'Failed to decode Base64 or Data URL.',
+        error:
+          err instanceof Base64Error
+            ? ({ code: err.code } as Base64ErrorState)
+            : ({
+                fallback: 'fileDecode',
+                detail: err instanceof Error ? err.message : undefined,
+              } as Base64ErrorState),
       };
     }
   }, [decodeFileText]);
@@ -154,6 +178,19 @@ export function Base64Tool({ locale }: Base64ToolProps) {
       }
     };
   }, [decodedPreviewUrl]);
+
+  function formatError(err: Base64ErrorState): string {
+    if ('code' in err) {
+      return m.errors[err.code];
+    }
+    const base =
+      err.fallback === 'encode'
+        ? m.errorFallbackEncode
+        : err.fallback === 'decode'
+          ? m.errorFallbackDecode
+          : m.errorFallbackFileDecode;
+    return err.detail ? `${base} (${err.detail})` : base;
+  }
 
   function handlePlainChange(value: string) {
     setDirection('encode');
@@ -177,7 +214,6 @@ export function Base64Tool({ locale }: Base64ToolProps) {
 
   function handleVariantChange(next: Base64Variant) {
     setVariant(next);
-    // Keep sensible default padding when switching variant
     setPadding(next === 'standard');
   }
 
@@ -230,7 +266,7 @@ export function Base64Tool({ locale }: Base64ToolProps) {
         dataUrl,
       });
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Unable to read file.');
+      setUploadError({ detail: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -286,66 +322,47 @@ export function Base64Tool({ locale }: Base64ToolProps) {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-black tracking-[-0.025em] text-ink sm:text-2xl">
-                  <StableText
-                    locale={locale}
-                    en="Base64 Workbench"
-                    zh="Base64 编解码工作台"
-                  />
+                  {m.title}
                 </h1>
                 <span
                   lang="en"
+                  dir="ltr"
                   className="border-2 border-ink bg-mint-soft px-2 py-0.5 font-mono text-[11px] font-extrabold text-ink"
                 >
                   RFC 4648
                 </span>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-ink-muted sm:text-sm">
-                <StableText
-                  locale={locale}
-                  en="Live bidirectional UTF-8, Hex, File, and Data URL conversion running 100% locally."
-                  zh="实时双向 UTF-8 文本、十六进制字节、文件与 Data URL 编解码，全程本地完成。"
-                />
-              </p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted sm:text-sm">{m.subtitle}</p>
             </div>
           </div>
 
           {/* Mode Switch */}
           <div
             role="tablist"
-            aria-label={t(locale, 'Base64 mode', 'Base64 模式')}
-            className="inline-flex self-start border-2 border-ink bg-white shadow-[3px_3px_0_#111111] md:self-auto"
+            aria-label={m.modeTablistLabel}
+            className="grid w-full grid-cols-2 border-2 border-ink bg-white shadow-[3px_3px_0_#111111] md:inline-flex md:w-auto"
           >
             <button
               type="button"
               role="tab"
               aria-selected={mode === 'text'}
               onClick={() => setMode('text')}
-              className={`cursor-pointer px-4 py-2 text-xs font-extrabold transition-colors sm:text-[13px] ${
+              className={`min-w-0 cursor-pointer px-2.5 py-2 text-center text-xs leading-snug font-extrabold break-words transition-colors sm:px-4 sm:text-[13px] md:whitespace-nowrap ${
                 mode === 'text' ? 'bg-mint text-ink' : 'bg-white text-ink hover:bg-mist-panel'
               }`}
             >
-              <StableText
-                locale={locale}
-                className="inline-grid place-items-center whitespace-nowrap"
-                en="Text & Hex"
-                zh="文本与十六进制"
-              />
+              {m.modeText}
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={mode === 'file'}
               onClick={() => setMode('file')}
-              className={`cursor-pointer border-l-2 border-ink px-4 py-2 text-xs font-extrabold transition-colors sm:text-[13px] ${
+              className={`min-w-0 cursor-pointer border-s-2 border-ink px-2.5 py-2 text-center text-xs leading-snug font-extrabold break-words transition-colors sm:px-4 sm:text-[13px] md:whitespace-nowrap ${
                 mode === 'file' ? 'bg-mint text-ink' : 'bg-white text-ink hover:bg-mist-panel'
               }`}
             >
-              <StableText
-                locale={locale}
-                className="inline-grid place-items-center whitespace-nowrap"
-                en="File & Data URL"
-                zh="文件与 Data URL"
-              />
+              {m.modeFile}
             </button>
           </div>
         </div>
@@ -354,140 +371,106 @@ export function Base64Tool({ locale }: Base64ToolProps) {
       {mode === 'text' ? (
         <>
           {/* Controls Strip */}
-          <section className="neo-panel bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <section className="neo-panel min-w-0 bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
               {/* Variant */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">
                 <span className="font-mono text-[11px] font-extrabold tracking-wide text-ink-subtle uppercase">
-                  <StableText locale={locale} en="Variant" zh="编码变体" />
+                  {m.variantLabel}
                 </span>
-                <div className="inline-flex border-2 border-ink bg-white text-xs font-bold">
+                <div className="grid w-full grid-cols-2 border-2 border-ink bg-white text-xs font-bold sm:inline-flex sm:w-auto">
                   <button
                     type="button"
                     onClick={() => handleVariantChange('standard')}
-                    className={`cursor-pointer px-2.5 py-1.5 transition-colors ${
+                    className={`min-w-0 cursor-pointer px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
                       variant === 'standard' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                     }`}
                   >
-                    <StableText
-                      locale={locale}
-                      className="inline-grid place-items-center whitespace-nowrap"
-                      en="Standard (+ / =)"
-                      zh="标准 (+ / =)"
-                    />
+                    {m.variantStandard}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleVariantChange('url')}
-                    className={`cursor-pointer border-l-2 border-ink px-2.5 py-1.5 transition-colors ${
+                    className={`min-w-0 cursor-pointer border-s-2 border-ink px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
                       variant === 'url' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                     }`}
                   >
-                    <StableText
-                      locale={locale}
-                      className="inline-grid place-items-center whitespace-nowrap"
-                      en="URL-Safe (- _)"
-                      zh="URL 安全 (- _)"
-                    />
+                    {m.variantUrl}
                   </button>
                 </div>
               </div>
 
               {/* Padding */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">
                 <span className="font-mono text-[11px] font-extrabold tracking-wide text-ink-subtle uppercase">
-                  <StableText locale={locale} en="Padding" zh="填充" />
+                  {m.paddingLabel}
                 </span>
-                <div className="inline-flex border-2 border-ink bg-white text-xs font-bold">
+                <div className="grid w-full grid-cols-2 border-2 border-ink bg-white text-xs font-bold sm:inline-flex sm:w-auto">
                   <button
                     type="button"
                     onClick={() => setPadding(true)}
-                    className={`cursor-pointer px-2.5 py-1.5 transition-colors ${
+                    className={`min-w-0 cursor-pointer px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
                       padding ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                     }`}
                   >
-                    <StableText
-                      locale={locale}
-                      className="inline-grid place-items-center whitespace-nowrap"
-                      en="With ="
-                      zh="保留 ="
-                    />
+                    {m.paddingWith}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPadding(false)}
-                    className={`cursor-pointer border-l-2 border-ink px-2.5 py-1.5 transition-colors ${
+                    className={`min-w-0 cursor-pointer border-s-2 border-ink px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
                       !padding ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                     }`}
                   >
-                    <StableText
-                      locale={locale}
-                      className="inline-grid place-items-center whitespace-nowrap"
-                      en="No ="
-                      zh="省略 ="
-                    />
+                    {m.paddingWithout}
                   </button>
                 </div>
               </div>
 
               {/* Line wrap */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">
                 <span className="font-mono text-[11px] font-extrabold tracking-wide text-ink-subtle uppercase">
-                  <StableText locale={locale} en="Wrap" zh="换行" />
+                  {m.wrapLabel}
                 </span>
-                <div className="inline-flex border-2 border-ink bg-white font-mono text-xs font-bold">
+                <div className="grid w-full grid-cols-3 border-2 border-ink bg-white font-mono text-xs font-bold sm:inline-flex sm:w-auto">
                   {(['none', 64, 76] as const).map((opt, idx) => (
                     <button
                       key={String(opt)}
                       type="button"
                       onClick={() => setLineWrap(opt)}
-                      className={`cursor-pointer px-2.5 py-1.5 transition-colors ${
-                        idx > 0 ? 'border-l-2 border-ink' : ''
+                      className={`min-w-0 cursor-pointer px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
+                        idx > 0 ? 'border-s-2 border-ink' : ''
                       } ${lineWrap === opt ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'}`}
                     >
-                      {opt === 'none'
-                        ? t(locale, 'None', '不换行')
-                        : opt === 64
-                          ? '64 (PEM)'
-                          : '76 (MIME)'}
+                      {opt === 'none' ? m.wrapNone : opt === 64 ? '64 (PEM)' : '76 (MIME)'}
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* Data Format */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">
                 <span className="font-mono text-[11px] font-extrabold tracking-wide text-ink-subtle uppercase">
-                  <StableText locale={locale} en="Format" zh="输入格式" />
+                  {m.formatLabel}
                 </span>
-                <div className="inline-flex border-2 border-ink bg-white text-xs font-bold">
+                <div className="grid w-full grid-cols-2 border-2 border-ink bg-white text-xs font-bold sm:inline-flex sm:w-auto">
                   <button
                     type="button"
                     onClick={() => handleDataFormatChange('utf8')}
-                    className={`cursor-pointer px-2.5 py-1.5 transition-colors ${
+                    className={`min-w-0 cursor-pointer px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
                       dataFormat === 'utf8' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                     }`}
                   >
-                    <StableText
-                      locale={locale}
-                      className="inline-grid place-items-center whitespace-nowrap"
-                      en="UTF-8 Text"
-                      zh="UTF-8 文本"
-                    />
+                    {m.formatUtf8}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDataFormatChange('hex')}
-                    className={`cursor-pointer border-l-2 border-ink px-2.5 py-1.5 transition-colors ${
+                    className={`min-w-0 cursor-pointer border-s-2 border-ink px-2 py-1.5 text-center leading-snug break-words transition-colors sm:px-2.5 sm:whitespace-nowrap ${
                       dataFormat === 'hex' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                     }`}
                   >
-                    <StableText
-                      locale={locale}
-                      className="inline-grid place-items-center whitespace-nowrap"
-                      en="Hex Bytes"
-                      zh="十六进制"
-                    />
+                    {m.formatHex}
                   </button>
                 </div>
               </div>
@@ -496,9 +479,9 @@ export function Base64Tool({ locale }: Base64ToolProps) {
               <PixelCheckbox
                 checked={strictDecode}
                 onChange={setStrictDecode}
-                className="ml-auto text-xs font-bold text-ink"
+                className="text-xs font-bold text-ink sm:ms-auto"
               >
-                <StableText locale={locale} en="Strict RFC decode" zh="严格 RFC 校验" />
+                {m.strictDecode}
               </PixelCheckbox>
             </div>
           </section>
@@ -510,90 +493,83 @@ export function Base64Tool({ locale }: Base64ToolProps) {
               className="flex items-start gap-2.5 border-2 border-ink bg-rose-soft px-4 py-3 text-xs font-bold text-ink shadow-[3px_3px_0_#111111] sm:text-sm"
             >
               <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="font-mono">{conversion.error}</span>
+              <span className="min-w-0 break-words">{formatError(conversion.error)}</span>
             </div>
           )}
 
           {/* Side-by-side Split Workbench */}
-          <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <section className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
             {/* Left Pane: Input / Plain */}
-            <div className="neo-panel flex flex-col bg-white">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mist-panel px-4 py-2.5">
-                <div className="flex items-center gap-2">
+            <div className="neo-panel flex min-w-0 flex-col bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mist-panel px-3 py-2.5 sm:px-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="text-xs font-black tracking-wide text-ink uppercase">
-                    {dataFormat === 'hex'
-                      ? t(locale, 'Hex Bytes', '十六进制字节')
-                      : t(locale, 'UTF-8 Text', 'UTF-8 文本')}
+                    {dataFormat === 'hex' ? m.plainTitleHex : m.plainTitleUtf8}
                   </span>
                   <span
                     className={`border-[1.5px] border-ink px-1.5 py-0.5 font-mono text-[10.5px] font-bold ${
                       direction === 'encode' ? 'bg-mint text-ink' : 'bg-white text-ink-muted'
                     }`}
                   >
-                    {direction === 'encode'
-                      ? t(locale, 'Source -> Encode', '输入 -> 编码')
-                      : t(locale, 'Decoded Output', '解码结果')}
+                    {direction === 'encode' ? m.sourceEncodeBadge : m.decodedOutputBadge}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleLoadSample}
-                    className="neo-btn-sm h-8 cursor-pointer bg-white px-2.5 text-xs font-bold text-ink hover:bg-mint/35"
+                    className="neo-btn-sm min-h-8 cursor-pointer bg-white px-2.5 py-1 text-xs font-bold text-ink hover:bg-mint/35"
                   >
-                    <StableText locale={locale} en="Sample" zh="示例" />
+                    {common.sample}
                   </button>
                   <button
                     type="button"
                     onClick={handleSwap}
-                    title={t(locale, 'Switch active direction', '切换转换方向')}
-                    className="neo-btn-sm inline-flex h-8 cursor-pointer items-center gap-1 bg-white px-2.5 text-xs font-bold text-ink hover:bg-sky/40"
+                    title={m.swapTitle}
+                    className="neo-btn-sm inline-flex min-h-8 cursor-pointer items-center gap-1 bg-white px-2.5 py-1 text-xs font-bold text-ink hover:bg-sky/40"
                   >
-                    <SwapIcon className="h-3.5 w-3.5" />
-                    <StableText locale={locale} en="Swap" zh="互换" />
+                    <SwapIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{common.swap}</span>
                   </button>
-                  <CopyButton text={displayedPlain} locale={locale} />
+                  <CopyButton text={displayedPlain} messages={common} />
                   <button
                     type="button"
                     onClick={handleClearModeA}
-                    className="neo-btn-sm h-8 cursor-pointer bg-white px-2.5 text-xs font-bold text-ink hover:bg-rose-soft"
+                    className="neo-btn-sm min-h-8 cursor-pointer bg-white px-2.5 py-1 text-xs font-bold text-ink hover:bg-rose-soft"
                   >
-                    <StableText locale={locale} en="Clear" zh="清空" />
+                    {common.clear}
                   </button>
                 </div>
               </div>
 
               <textarea
                 data-testid="base64-plain-input"
+                dir={dataFormat === 'hex' ? 'ltr' : 'auto'}
                 value={displayedPlain}
                 onChange={(e) => handlePlainChange(e.target.value)}
                 rows={10}
                 spellCheck={false}
-                placeholder={
-                  dataFormat === 'hex'
-                    ? t(locale, 'Enter hex bytes, e.g. 48 65 6c 6c 6f...', '输入十六进制字节，例如 48 65 6c 6c 6f...')
-                    : t(locale, 'Type or paste UTF-8 text to encode...', '输入或粘贴 UTF-8 文本以实时编码...')
-                }
+                placeholder={dataFormat === 'hex' ? m.placeholderHex : m.placeholderUtf8}
                 className="min-h-[240px] w-full flex-1 resize-y bg-white p-4 font-mono text-[13px] leading-6 text-ink placeholder:text-ink-subtle focus:outline-none"
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/15 bg-mist-panel px-4 py-2 font-mono text-[11px] font-bold text-ink-subtle">
                 <span>
-                  {t(locale, 'Bytes', '字节数')}: <strong className="text-ink">{conversion.bytesCount}</strong> (
+                  {m.bytesStat}: <strong className="text-ink">{conversion.bytesCount}</strong> (
                   {formatByteSize(conversion.bytesCount)})
                 </span>
                 <span>
-                  {t(locale, 'Characters', '字符数')}: <strong className="text-ink">{displayedPlain.length}</strong>
+                  {m.charsStat}: <strong className="text-ink">{displayedPlain.length}</strong>
                 </span>
               </div>
             </div>
 
             {/* Right Pane: Base64 Output / Decode Input */}
-            <div className="neo-panel flex flex-col bg-white">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mist-panel px-4 py-2.5">
-                <div className="flex items-center gap-2">
-                  <span lang="en" className="text-xs font-black tracking-wide text-ink uppercase">
+            <div className="neo-panel flex min-w-0 flex-col bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mist-panel px-3 py-2.5 sm:px-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span lang="en" dir="ltr" className="text-xs font-black tracking-wide text-ink uppercase">
                     {variant === 'url' ? 'Base64URL' : 'Base64'}
                   </span>
                   <span
@@ -601,44 +577,39 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                       direction === 'decode' ? 'bg-sky text-ink' : 'bg-white text-ink-muted'
                     }`}
                   >
-                    {direction === 'decode'
-                      ? t(locale, 'Source -> Decode', '输入 -> 解码')
-                      : t(locale, 'Encoded Output', '编码结果')}
+                    {direction === 'decode' ? m.sourceDecodeBadge : m.encodedOutputBadge}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <CopyButton text={displayedBase64} locale={locale} />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <CopyButton text={displayedBase64} messages={common} />
                   <button
                     type="button"
                     onClick={handleClearModeA}
-                    className="neo-btn-sm h-8 cursor-pointer bg-white px-2.5 text-xs font-bold text-ink hover:bg-rose-soft"
+                    className="neo-btn-sm min-h-8 cursor-pointer bg-white px-2.5 py-1 text-xs font-bold text-ink hover:bg-rose-soft"
                   >
-                    <StableText locale={locale} en="Clear" zh="清空" />
+                    {common.clear}
                   </button>
                 </div>
               </div>
 
               <textarea
                 data-testid="base64-encoded-input"
+                dir="ltr"
                 value={displayedBase64}
                 onChange={(e) => handleBase64Change(e.target.value)}
                 rows={10}
                 spellCheck={false}
-                placeholder={t(
-                  locale,
-                  'Paste Base64 or Base64URL string here to decode...',
-                  '在此粘贴 Base64 或 Base64URL 字符串以实时解码...',
-                )}
+                placeholder={m.placeholderBase64}
                 className="min-h-[240px] w-full flex-1 resize-y bg-white p-4 font-mono text-[13px] leading-6 break-all text-ink placeholder:text-ink-subtle focus:outline-none"
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/15 bg-mist-panel px-4 py-2 font-mono text-[11px] font-bold text-ink-subtle">
                 <span>
-                  {t(locale, 'Base64 length', 'Base64 长度')}: <strong className="text-ink">{base64NonWsLen}</strong>
+                  {m.base64LengthStat}: <strong className="text-ink">{base64NonWsLen}</strong>
                 </span>
                 <span>
-                  {t(locale, 'Lines', '行数')}:{' '}
+                  {m.linesStat}:{' '}
                   <strong className="text-ink">
                     {displayedBase64 ? displayedBase64.split('\n').length : 0}
                   </strong>
@@ -649,18 +620,14 @@ export function Base64Tool({ locale }: Base64ToolProps) {
         </>
       ) : (
         /* Mode B: File & Data URL */
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Card 1: File -> Base64 / Data URL */}
-          <div className="neo-panel flex flex-col bg-white">
-            <div className="flex items-center justify-between border-b-2 border-ink bg-mint px-4 py-2.5">
-              <span className="text-xs font-black tracking-wide text-ink uppercase">
-                <StableText
-                  locale={locale}
-                  en="File -> Base64 & Data URL"
-                  zh="文件 -> Base64 与 Data URL"
-                />
+          <div className="neo-panel flex min-w-0 flex-col bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mint px-4 py-2.5">
+              <span className="min-w-0 text-xs font-black tracking-wide break-words text-ink uppercase">
+                {m.fileEncodeTitle}
               </span>
-              <span lang="en" className="font-mono text-[11px] font-extrabold text-ink">
+              <span lang="en" dir="ltr" className="font-mono text-[11px] font-extrabold text-ink">
                 ENCODE
               </span>
             </div>
@@ -687,20 +654,8 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                 }`}
               >
                 <UploadIcon className="h-6 w-6 text-ink" />
-                <p className="text-sm font-extrabold text-ink">
-                  {t(
-                    locale,
-                    'Drop any file here, or click to select',
-                    '拖拽任意文件到此处，或点击选择文件',
-                  )}
-                </p>
-                <p className="font-mono text-[11px] text-ink-subtle">
-                  {t(
-                    locale,
-                    'Processed in memory via FileReader / ArrayBuffer. Never uploaded.',
-                    '仅在浏览器内存中读取处理，绝不上传至任何服务器。',
-                  )}
-                </p>
+                <p className="text-sm font-extrabold text-ink">{m.dropzoneTitle}</p>
+                <p className="font-mono text-[11px] text-ink-subtle">{m.dropzoneSubtitle}</p>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -710,8 +665,13 @@ export function Base64Tool({ locale }: Base64ToolProps) {
               </div>
 
               {uploadError && (
-                <div className="border-2 border-ink bg-rose-soft px-3 py-2 font-mono text-xs font-bold text-ink">
-                  {uploadError}
+                <div className="border-2 border-ink bg-rose-soft px-3 py-2 text-xs font-bold text-ink">
+                  {m.uploadError}
+                  {uploadError.detail && (
+                    <span dir="ltr" className="ms-1 font-mono">
+                      ({uploadError.detail})
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -719,12 +679,12 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-2 border-ink bg-mist-panel p-3">
                     <div className="min-w-0">
-                      <p className="truncate font-mono text-xs font-extrabold text-ink">
+                      <p dir="ltr" className="truncate font-mono text-xs font-extrabold text-ink">
                         {uploadedFile.name}
                       </p>
                       <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
-                        {uploadedFile.mime} · {formatByteSize(uploadedFile.size)} ({uploadedFile.size}{' '}
-                        {t(locale, 'bytes', '字节')})
+                        <span dir="ltr">{uploadedFile.mime}</span> ·{' '}
+                        {formatByteSize(uploadedFile.size)} ({uploadedFile.size} {m.bytesUnit})
                       </p>
                     </div>
                     {uploadedFile.mime.startsWith('image/') && (
@@ -739,15 +699,13 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                   <div className="flex flex-wrap items-center gap-2">
                     <CopyButton
                       text={uploadedFile.base64}
-                      locale={locale}
-                      enLabel="Copy Base64"
-                      zhLabel="复制 Base64"
+                      messages={common}
+                      label={m.copyBase64}
                     />
                     <CopyButton
                       text={uploadedFile.dataUrl}
-                      locale={locale}
-                      enLabel="Copy Data URL"
-                      zhLabel="复制 Data URL"
+                      messages={common}
+                      label={m.copyDataUrl}
                     />
                     <button
                       type="button"
@@ -755,13 +713,9 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                         setDecodeFileText(uploadedFile.dataUrl);
                         setCustomFilename(uploadedFile.name);
                       }}
-                      className="neo-btn-sm h-8 cursor-pointer bg-sky px-2.5 text-xs font-bold text-ink hover:bg-sky/80"
+                      className="neo-btn-sm min-h-8 max-w-full cursor-pointer bg-sky px-2.5 py-1 text-center text-xs leading-snug font-bold text-ink hover:bg-sky/80"
                     >
-                      <StableText
-                        locale={locale}
-                        en="Send to Decode ->"
-                        zh="发送到右侧解码 ->"
-                      />
+                      {m.sendToDecode}
                     </button>
                   </div>
 
@@ -770,6 +724,7 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                       Data URL
                     </label>
                     <textarea
+                      dir="ltr"
                       readOnly
                       rows={5}
                       value={uploadedFile.dataUrl}
@@ -782,39 +737,31 @@ export function Base64Tool({ locale }: Base64ToolProps) {
           </div>
 
           {/* Card 2: Base64 / Data URL -> Download File */}
-          <div className="neo-panel flex flex-col bg-white">
-            <div className="flex items-center justify-between border-b-2 border-ink bg-sky px-4 py-2.5">
-              <span className="text-xs font-black tracking-wide text-ink uppercase">
-                <StableText
-                  locale={locale}
-                  en="Base64 / Data URL -> File"
-                  zh="Base64 / Data URL -> 还原文件"
-                />
+          <div className="neo-panel flex min-w-0 flex-col bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-sky px-4 py-2.5">
+              <span className="min-w-0 text-xs font-black tracking-wide break-words text-ink uppercase">
+                {m.fileDecodeTitle}
               </span>
-              <span lang="en" className="font-mono text-[11px] font-extrabold text-ink">
+              <span lang="en" dir="ltr" className="font-mono text-[11px] font-extrabold text-ink">
                 DECODE
               </span>
             </div>
 
-            <div className="flex flex-1 flex-col gap-4 p-5">
+            <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold text-ink-subtle">
-                  {t(
-                    locale,
-                    'Paste raw Base64 or data:<mime>;base64,...',
-                    '粘贴纯 Base64 或 data:<mime>;base64,... 字符串',
-                  )}
+                <span className="min-w-0 font-mono text-[11px] font-bold break-words text-ink-subtle">
+                  {m.fileDecodeHint}
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setDecodeFileText(SAMPLE_PNG_DATA_URL);
                       setCustomFilename('mint-pixel.png');
                     }}
-                    className="neo-btn-sm h-7 cursor-pointer bg-white px-2 text-[11px] font-bold text-ink hover:bg-mint/35"
+                    className="neo-btn-sm min-h-7 cursor-pointer bg-white px-2 py-1 text-[11px] font-bold text-ink hover:bg-mint/35"
                   >
-                    <StableText locale={locale} en="Sample PNG" zh="示例 PNG" />
+                    {m.samplePng}
                   </button>
                   <button
                     type="button"
@@ -822,14 +769,15 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                       setDecodeFileText('');
                       setCustomFilename('');
                     }}
-                    className="neo-btn-sm h-7 cursor-pointer bg-white px-2 text-[11px] font-bold text-ink hover:bg-rose-soft"
+                    className="neo-btn-sm min-h-7 cursor-pointer bg-white px-2 py-1 text-[11px] font-bold text-ink hover:bg-rose-soft"
                   >
-                    <StableText locale={locale} en="Clear" zh="清空" />
+                    {common.clear}
                   </button>
                 </div>
               </div>
 
               <textarea
+                dir="ltr"
                 value={decodeFileText}
                 onChange={(e) => setDecodeFileText(e.target.value)}
                 rows={6}
@@ -839,8 +787,8 @@ export function Base64Tool({ locale }: Base64ToolProps) {
               />
 
               {decodedFileResult.error && (
-                <div className="border-2 border-ink bg-rose-soft px-3 py-2 font-mono text-xs font-bold text-ink">
-                  {decodedFileResult.error}
+                <div className="border-2 border-ink bg-rose-soft px-3 py-2 text-xs font-bold text-ink">
+                  {formatError(decodedFileResult.error)}
                 </div>
               )}
 
@@ -848,16 +796,16 @@ export function Base64Tool({ locale }: Base64ToolProps) {
                 <div className="flex flex-col gap-3 border-2 border-ink bg-mist-panel p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="font-mono text-xs font-extrabold text-ink">
+                      <p dir="ltr" className="font-mono text-xs font-extrabold text-ink">
                         {decodedFileResult.payload.mime}
                       </p>
                       <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
                         {formatByteSize(decodedFileResult.payload.bytes.length)} ·{' '}
                         {decodedFileResult.payload.source === 'data-url'
-                          ? t(locale, 'Detected from Data URL', '来自 Data URL 头')
+                          ? m.sourceDataUrl
                           : decodedFileResult.payload.source === 'magic-bytes'
-                            ? t(locale, 'Detected from magic bytes', '通过文件魔数识别')
-                            : t(locale, 'Generic binary', '通用二进制流')}
+                            ? m.sourceMagicBytes
+                            : m.sourceFallback}
                       </p>
                     </div>
                     {decodedPreviewUrl && (
@@ -871,20 +819,21 @@ export function Base64Tool({ locale }: Base64ToolProps) {
 
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <input
+                      dir="ltr"
                       type="text"
                       value={customFilename}
                       onChange={(e) => setCustomFilename(e.target.value)}
                       placeholder={defaultDecodedFilename}
-                      aria-label={t(locale, 'Download filename', '下载文件名')}
+                      aria-label={m.downloadFilenameLabel}
                       className="neo-input h-10 flex-1 px-3 font-mono text-xs text-ink"
                     />
                     <button
                       type="button"
                       onClick={handleDownloadDecoded}
-                      className="neo-btn inline-flex h-10 cursor-pointer items-center justify-center gap-2 bg-mint px-4 text-xs font-extrabold text-ink hover:bg-mint-hover"
+                      className="neo-btn inline-flex min-h-10 max-w-full cursor-pointer items-center justify-center gap-2 bg-mint px-4 py-1.5 text-center text-xs leading-snug font-extrabold text-ink hover:bg-mint-hover"
                     >
                       <DownloadIcon className="h-4 w-4 shrink-0" />
-                      <StableText locale={locale} en="Download File" zh="下载文件" />
+                      <span>{m.downloadFile}</span>
                     </button>
                   </div>
                 </div>

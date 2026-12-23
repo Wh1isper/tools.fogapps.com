@@ -13,22 +13,27 @@ export interface Base64DecodeOptions {
   requirePadding?: boolean;
 }
 
-export interface Base64Error extends Error {
-  code:
-    | 'INVALID_BASE64_CHAR'
-    | 'INVALID_BASE64_LENGTH'
-    | 'INVALID_BASE64_PADDING'
-    | 'NON_CANONICAL_BASE64'
-    | 'INVALID_UTF8'
-    | 'INVALID_HEX'
-    | 'INVALID_DATA_URL';
+export type Base64ErrorCode =
+  | 'INVALID_BASE64_CHAR'
+  | 'INVALID_BASE64_LENGTH'
+  | 'INVALID_BASE64_PADDING'
+  | 'NON_CANONICAL_BASE64'
+  | 'INVALID_UTF8'
+  | 'INVALID_HEX'
+  | 'INVALID_DATA_URL';
+
+export class Base64Error extends Error {
+  readonly code: Base64ErrorCode;
+
+  constructor(code: Base64ErrorCode, message: string) {
+    super(message);
+    this.name = 'Base64Error';
+    this.code = code;
+  }
 }
 
-function makeBase64Error(code: Base64Error['code'], message: string): Base64Error {
-  const err = new Error(message) as Base64Error;
-  err.name = 'Base64Error';
-  err.code = code;
-  return err;
+function makeBase64Error(code: Base64ErrorCode, message: string): Base64Error {
+  return new Base64Error(code, message);
 }
 
 const STANDARD_ALPHABET =

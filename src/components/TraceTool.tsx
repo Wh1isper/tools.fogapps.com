@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import type { Locale } from '../i18n/locale';
+import { interpolate } from '../i18n/locale';
+import type { RecordsWorkbenchMessages } from '../i18n/workbenches/ai/types';
+import type { CommonMessages } from '../i18n/workbenches/core/types';
+import { object, pretty, type RecordDiagnostic } from '../lib/records';
+import { Detail, Diagnostics, Frame, More, RecordsInput, ValueBlock } from '../lib/records-view';
 import { inspectTrace, tracePreview, type TraceEntry } from '../lib/trace';
-import { Detail, Diagnostics, Frame, More, RecordsInput, ValueBlock, t } from '../lib/records-view';
-import { object, pretty } from '../lib/records';
+import type { ToolViewProps } from '../tools/views';
 import { PixelCheckbox, PixelSelect } from './PixelControls';
 
 const sample = JSON.stringify(
@@ -38,11 +41,13 @@ const sample = JSON.stringify(
 function TraceDetail({
   entry,
   entries,
-  locale,
+  records,
+  common,
 }: {
   entry: TraceEntry;
   entries: TraceEntry[];
-  locale: Locale;
+  records: RecordsWorkbenchMessages;
+  common: CommonMessages;
 }) {
   const matched = entry.match === undefined ? undefined : entries[entry.match];
   const call =
@@ -50,38 +55,44 @@ function TraceDetail({
   const result =
     entry.kind === 'tool result' ? entry : matched?.kind === 'tool result' ? matched : undefined;
   const args = call ? (object(call.raw.function)?.arguments ?? call.raw.input) : undefined;
+  const tm = records.trace;
   return (
     <div className="min-w-0 space-y-4">
       <h2 className="font-bold">
-        {t(locale, 'Selected record', '选中记录')}: {entry.name}
+        {tm.selectedRecord}: <span dir="ltr">{entry.name}</span>
       </h2>
       {call && (
         <p className="text-sm">
-          {t(locale, 'Tool call', '工具调用')}: <strong>{call.name}</strong>
+          {tm.toolCallLabel}: <strong dir="ltr">{call.name}</strong>
         </p>
       )}
-      <ValueBlock title={t(locale, 'Arguments', '参数')} value={args} />
-      <ValueBlock title={t(locale, 'Tool result', '工具结果')} value={result?.raw.content} />
+      <ValueBlock title={tm.argumentsLabel} value={args} />
+      <ValueBlock title={tm.toolResultLabel} value={result?.raw.content} />
       {!call && !result && (
-        <ValueBlock title={t(locale, 'Content', '内容')} value={entry.raw.content ?? entry.usage} />
+        <ValueBlock title={tm.contentLabel} value={entry.raw.content ?? entry.usage} />
       )}
       <Detail
-        locale={locale}
+        records={records}
+        common={common}
         value={matched ? { selected: entry.raw, matched: matched.raw } : entry.raw}
       />
     </div>
   );
 }
 
-export default function TraceTool({ locale }: { locale: Locale }) {
+export default function TraceTool({ messages }: ToolViewProps) {
+  const records = messages.workbenches.records;
+  const tm = records.trace;
+  const common = messages.workbenches.common;
   const [values, setValues] = useState<unknown[]>([]);
-  const [parseErrors, setErrors] = useState<string[]>([]);
+  const [parseErrors, setErrors] = useState<RecordDiagnostic[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selected, setSelected] = useState<number | null>(null);
   const [limit, setLimit] = useState(200);
   const [tree, setTree] = useState(false);
+
   const data = useMemo(() => inspectTrace(values), [values]);
   const filtered = useMemo(
     () =>
@@ -109,6 +120,7 @@ export default function TraceTool({ locale }: { locale: Locale }) {
     });
     return map;
   }, [data]);
+
   function depth(index: number) {
     let n = 0;
     let current = data.entries[index];
@@ -122,27 +134,29 @@ export default function TraceTool({ locale }: { locale: Locale }) {
     }
     return n;
   }
-  const kindLabel = (kind: string) =>
-    (
-      ({
-        message: t(locale, 'Message', '消息'),
-        'tool call': t(locale, 'Tool call', '工具调用'),
-        'tool result': t(locale, 'Tool result', '工具结果'),
-        usage: t(locale, 'Usage', '用量'),
-        span: 'Span',
-      }) as Record<string, string>
-    )[kind] ?? kind;
+
+  const kindLabel = (kind: string) => {
+    switch (kind) {
+      case 'message':
+        return tm.kinds.message;
+      case 'tool call':
+        return tm.kinds.toolCall;
+      case 'tool result':
+        return tm.kinds.toolResult;
+      case 'usage':
+        return tm.kinds.usage;
+      case 'span':
+        return tm.kinds.span;
+      default:
+        return kind;
+    }
+  };
+
   return (
-    <Frame
-      title={t(locale, 'Agent trace viewer', '智能体轨迹查看器')}
-      description={t(
-        locale,
-        'Explore imported chat messages, tool calls, and spans without sending data anywhere.',
-        '在本地查看导入的聊天消息、工具调用与 spans。',
-      )}
-    >
+    <Frame title={tm.title} description={tm.description}>
       <RecordsInput
-        locale={locale}
+        records={records}
+        common={common}
         sample={sample}
         onLoad={(v, d) => {
           setValues(v);
@@ -155,14 +169,14 @@ export default function TraceTool({ locale }: { locale: Locale }) {
           setTree(false);
         }}
       />
-      <Diagnostics locale={locale} items={[...parseErrors, ...data.diagnostics]} />
+      <Diagnostics records={records} items={[...parseErrors, ...data.diagnosticItems]} />
       {data.entries.length > 0 && (
         <section className="neo-panel space-y-4 bg-mist-panel p-4 sm:p-5">
           <div className="flex flex-wrap gap-3">
-            <label className="text-sm font-bold">
-              {t(locale, 'Search', '搜索')}{' '}
+            <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold">
+              <span>{records.searchLabel}</span>
               <input
-                className="neo-input p-2 font-normal"
+                className="neo-input w-full min-w-0 p-2 font-normal sm:w-auto"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -171,7 +185,7 @@ export default function TraceTool({ locale }: { locale: Locale }) {
               />
             </label>
             <div className="inline-flex items-center gap-2 text-sm font-bold">
-              <label htmlFor="trace-kind-filter">{t(locale, 'Filter', '筛选')}</label>
+              <label htmlFor="trace-kind-filter">{records.filterLabel}</label>
               <PixelSelect
                 id="trace-kind-filter"
                 value={filter}
@@ -180,8 +194,8 @@ export default function TraceTool({ locale }: { locale: Locale }) {
                   setLimit(200);
                 }}
                 options={[
-                  { value: 'all', label: t(locale, 'All', '全部') },
-                  { value: 'error', label: t(locale, 'Errors', '错误') },
+                  { value: 'all', label: records.allOption },
+                  { value: 'error', label: records.errorsOption },
                   ...['message', 'tool call', 'tool result', 'usage', 'span'].map((kind) => ({
                     value: kind,
                     label: kindLabel(kind),
@@ -191,7 +205,7 @@ export default function TraceTool({ locale }: { locale: Locale }) {
               />
             </div>
             <div className="inline-flex items-center gap-2 text-sm font-bold">
-              <label htmlFor="trace-status-filter">{t(locale, 'Status', '状态')}</label>
+              <label htmlFor="trace-status-filter">{records.statusLabel}</label>
               <PixelSelect
                 id="trace-status-filter"
                 value={statusFilter}
@@ -200,7 +214,7 @@ export default function TraceTool({ locale }: { locale: Locale }) {
                   setLimit(200);
                 }}
                 options={[
-                  { value: 'all', label: t(locale, 'All', '全部') },
+                  { value: 'all', label: records.allOption },
                   ...[
                     ...new Set(data.entries.map((e) => e.status).filter((s): s is string => !!s)),
                   ].map((s) => ({ value: s, label: s })),
@@ -209,12 +223,14 @@ export default function TraceTool({ locale }: { locale: Locale }) {
               />
             </div>
             <PixelCheckbox checked={tree} onChange={setTree} className="text-sm">
-              {t(locale, 'Indent by parent span', '按父 span 缩进')}
+              {tm.indentTree}
             </PixelCheckbox>
           </div>
           <p className="text-sm text-ink-muted">
-            {filtered.length} / {data.entries.length}{' '}
-            {t(locale, 'records · import order', '条记录 · 按导入顺序')}
+            {interpolate(tm.countSummary, {
+              shown: filtered.length,
+              total: data.entries.length,
+            })}
           </p>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="max-h-[36rem] space-y-2 overflow-auto">
@@ -224,10 +240,12 @@ export default function TraceTool({ locale }: { locale: Locale }) {
                   type="button"
                   aria-pressed={active?.index === index}
                   onClick={() => setSelected(index)}
-                  style={{ paddingLeft: tree ? `${12 + depth(index) * 16}px` : undefined }}
-                  className={`block w-full cursor-pointer break-words border-2 border-ink p-3 text-left text-sm hover:bg-mint-soft ${active?.index === index ? 'bg-mint-soft' : 'bg-white'}`}
+                  style={{ paddingInlineStart: tree ? `${12 + depth(index) * 16}px` : undefined }}
+                  className={`block w-full cursor-pointer break-words border-2 border-ink p-3 text-start text-sm hover:bg-mint-soft ${active?.index === index ? 'bg-mint-soft' : 'bg-white'}`}
                 >
-                  <strong className="break-all">{entry.name}</strong>
+                  <strong dir="ltr" className="break-all">
+                    {entry.name}
+                  </strong>
                   <span className="text-ink-muted">
                     {' '}
                     · {kindLabel(entry.kind)}
@@ -239,23 +257,32 @@ export default function TraceTool({ locale }: { locale: Locale }) {
                         : ''}
                     {entry.duration !== undefined ? ` · ${entry.duration} ms` : ''}
                     {entry.match !== undefined
-                      ? ` · ${t(locale, 'paired with', '配对')} #${entry.match + 1}`
+                      ? ` · ${interpolate(tm.pairedWith, { index: entry.match + 1 })}`
                       : ''}{' '}
                     · #{index + 1}
                   </span>
                   {tracePreview(entry) && (
-                    <span className="mt-1 block break-all">{tracePreview(entry)}</span>
+                    <span dir="auto" className="mt-1 block break-all">
+                      {tracePreview(entry)}
+                    </span>
                   )}
                 </button>
               ))}
               <More
-                locale={locale}
+                records={records}
                 count={Math.min(limit, filtered.length)}
                 total={filtered.length}
                 onClick={() => setLimit(limit + 200)}
               />
             </div>
-            {active && <TraceDetail entry={active.entry} entries={data.entries} locale={locale} />}
+            {active && (
+              <TraceDetail
+                entry={active.entry}
+                entries={data.entries}
+                records={records}
+                common={common}
+              />
+            )}
           </div>
         </section>
       )}

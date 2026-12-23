@@ -3,46 +3,90 @@ import {
   lazy,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type MouseEvent,
 } from 'react';
 import { HubPage } from './components/HubPage';
 import { PixelFogEmblem, PixelShieldIcon } from './components/Icons';
+import { LanguageSwitcher, type LanguageChoice } from './components/LanguageSwitcher';
 import { NotFoundPage } from './components/NotFoundPage';
-import { PixelSelect, type SelectGroup } from './components/PixelControls';
+import { PixelSelect, PixelUiProvider, type SelectGroup } from './components/PixelControls';
 import { PwaHeaderControls, PwaNoticeBanners } from './components/PwaBar';
-import { StableText } from './components/StableText';
 import { ToolLoadErrorBoundary } from './components/ToolLoadErrorBoundary';
-import { SITE_COPY } from './i18n/copy';
+import { loadMessages } from './i18n/loader';
 import {
-  parseLocale,
-  persistLocale,
-  resolveInitialLocale,
+  buildCrossSiteUrl,
+  buildToolsPath,
+  buildUrlPreservingOtherParams,
+  detectBrowserLocale,
+  getLocaleMeta,
+  normalizePathname,
+  parseToolsPath,
+  planLocaleLoad,
+  saveLocalePreference,
   syncDocumentMeta,
-  type Locale,
+  type LocaleId,
+  type LocaleLoadAction,
+  type LocalePreference,
 } from './i18n/locale';
+import type { AppMessages } from './i18n/messages/en';
 import { createPreferencesStore } from './lib/preferences';
 import { createBrowserPwaController } from './pwa/controller';
-import { getPageSeo, normalizeRoutePath } from './seo/site';
-import { CATEGORY_LABELS, TOOL_REGISTRY, findToolByPath, type ToolId } from './tools/registry';
+import { FOGAPPS_ORIGIN, getPageSeo } from './seo/urls';
+import { TOOL_CATEGORIES, TOOL_REGISTRY, type ToolId } from './tools/registry';
 import { TOOL_LOADERS } from './tools/views';
+
+const HUB_SELECT_VALUE = '__hub__';
 
 const preferencesStore = createPreferencesStore();
 
-const pwaController = createBrowserPwaController({
+export const pwaController = createBrowserPwaController({
   readOfflineOptIn: () => preferencesStore.getSnapshot().offlineOptIn,
   persistOfflineOptIn: () => {
     preferencesStore.setOfflineOptIn(true);
   },
 });
 
-export default function App() {
-  const [locale, setLocale] = useState<Locale>(resolveInitialLocale);
-  const [pathname, setPathname] = useState<string>(() =>
-    typeof window !== 'undefined' ? normalizeRoutePath(window.location.pathname) : '/',
+export interface AppProps {
+  initialKind: 'hub' | 'tool' | 'not-found';
+  initialToolId: ToolId | null;
+  initialNotFoundPath: string;
+  initialLocale: LocaleId;
+  initialPreference: LocalePreference;
+  initialMessages: AppMessages;
+  initialFailedLocale: LocaleId | null;
+}
+
+export default function App({
+  initialKind,
+  initialToolId,
+  initialNotFoundPath,
+  initialLocale,
+  initialPreference,
+  initialMessages,
+  initialFailedLocale,
+}: AppProps) {
+  const [routeKind, setRouteKind] = useState<'hub' | 'tool' | 'not-found'>(initialKind);
+  const [activeToolId, setActiveToolId] = useState<ToolId | null>(initialToolId);
+  const [notFoundPath, setNotFoundPath] = useState<string>(initialNotFoundPath);
+  const [locale, setLocale] = useState<LocaleId>(initialLocale);
+  const [preference, setPreference] = useState<LocalePreference>(initialPreference);
+  const [messages, setMessages] = useState<AppMessages>(initialMessages);
+  const [loadingLocale, setLoadingLocale] = useState(false);
+  const [failedLoad, setFailedLoad] = useState<LocaleLoadAction | null>(() =>
+    initialFailedLocale ? { kind: 'passive', locale: initialFailedLocale } : null,
   );
   const [retryNonce, setRetryNonce] = useState(0);
+
+  const switchSeqRef = useRef(0);
+  const routeKindRef = useRef<'hub' | 'tool' | 'not-found'>(routeKind);
+  routeKindRef.current = routeKind;
+  const activeToolIdRef = useRef<ToolId | null>(activeToolId);
+  activeToolIdRef.current = activeToolId;
+  const preferenceRef = useRef<LocalePreference>(preference);
+  preferenceRef.current = preference;
 
   const preferences = useSyncExternalStore(
     preferencesStore.subscribe,
@@ -56,25 +100,29 @@ export default function App() {
     pwaController.getSnapshot,
   );
 
-  const copy = SITE_COPY[locale];
-  const activeTool = findToolByPath(pathname);
-  const activeToolId = activeTool?.id ?? null;
+  const browserLocale = detectBrowserLocale(
+    typeof navigator !== 'undefined' ? navigator.languages : undefined,
+    typeof navigator !== 'undefined' ? navigator.language : undefined,
+  );
+  const localeMeta = getLocaleMeta(locale);
+
+  // Memoize by activeToolId + retryNonce (NOT pathname) so language switches keep
+  // the current workbench mounted and preserve user drafts.
   const ActiveView = useMemo(
     () => (activeToolId ? lazy(TOOL_LOADERS[activeToolId]) : null),
     [activeToolId, retryNonce],
   );
+
   const navGroups = useMemo<SelectGroup<string>[]>(
     () =>
-      Object.entries(CATEGORY_LABELS)
-        .map(([key, label]) => ({
-          label: label[locale],
-          options: TOOL_REGISTRY.filter((tool) => tool.category === key).map((tool) => ({
-            value: tool.path,
-            label: tool.navLabel[locale],
-          })),
-        }))
-        .filter((group) => group.options.length > 0),
-    [locale],
+      TOOL_CATEGORIES.map((category) => ({
+        label: messages.categories[category],
+        options: TOOL_REGISTRY.filter((tool) => tool.category === category).map((tool) => ({
+          value: tool.id,
+          label: messages.tools[tool.id].navLabel,
+        })),
+      })).filter((group) => group.options.length > 0),
+    [messages],
   );
 
   useEffect(() => {
@@ -86,15 +134,78 @@ export default function App() {
     };
   }, []);
 
+  async function applyLocaleLoad(action: LocaleLoadAction) {
+    const browser = detectBrowserLocale(navigator.languages, navigator.language);
+    const plan = planLocaleLoad(action, browser);
+
+    const seq = ++switchSeqRef.current;
+    setLoadingLocale(true);
+
+    try {
+      const loaded = await loadMessages(plan.targetLocale);
+      if (seq !== switchSeqRef.current) {
+        return;
+      }
+
+      if (plan.persistPreference) {
+        saveLocalePreference(plan.persistPreference);
+        setPreference(plan.persistPreference);
+      }
+      setLocale(plan.targetLocale);
+      setMessages(loaded);
+      setFailedLoad(null);
+      setLoadingLocale(false);
+
+      if (plan.updateUrl && routeKindRef.current !== 'not-found') {
+        const nextPath = buildToolsPath(plan.targetLocale, activeToolIdRef.current);
+        const nextUrl = buildUrlPreservingOtherParams(
+          nextPath,
+          window.location.search,
+          window.location.hash,
+        );
+        try {
+          window.history.replaceState(null, '', nextUrl);
+        } catch {
+          // Ignore history API restrictions
+        }
+      }
+    } catch {
+      if (seq !== switchSeqRef.current) {
+        return;
+      }
+      // Keep current language, URL, and stored preference intact on failure.
+      setFailedLoad(action);
+      setLoadingLocale(false);
+    }
+  }
+
   useEffect(() => {
     function handlePopState() {
-      setPathname(normalizeRoutePath(window.location.pathname));
-      setRetryNonce(0);
-      const queryLang = parseLocale(new URLSearchParams(window.location.search).get('lang'));
-      if (queryLang) {
-        setLocale(queryLang);
+      const normalized = normalizePathname(window.location.pathname);
+      const parsed = parseToolsPath(normalized);
+      const toolChanged = parsed.toolId !== activeToolIdRef.current;
+
+      routeKindRef.current = parsed.kind;
+      activeToolIdRef.current = parsed.toolId;
+      setRouteKind(parsed.kind);
+      setActiveToolId(parsed.toolId);
+      setNotFoundPath(normalized);
+      if (toolChanged) {
+        setRetryNonce(0);
       }
+
+      const currentPref = preferenceRef.current;
+      const targetLocale: LocaleId =
+        parsed.kind === 'not-found'
+          ? (parsed.pathLocale ??
+            (currentPref.mode === 'explicit'
+              ? currentPref.locale
+              : detectBrowserLocale(navigator.languages, navigator.language)))
+          : (parsed.pathLocale ?? 'en');
+
+      void applyLocaleLoad({ kind: 'passive', locale: targetLocale });
     }
+
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
@@ -107,9 +218,9 @@ export default function App() {
   }, [activeToolId]);
 
   useEffect(() => {
-    const seo = getPageSeo(pathname, locale);
+    const seo = getPageSeo(routeKind, activeToolId, locale, messages);
     syncDocumentMeta({
-      htmlLang: copy.htmlLang,
+      locale,
       title: seo.title,
       description: seo.description,
       canonicalUrl: seo.canonicalUrl,
@@ -117,46 +228,71 @@ export default function App() {
       ogDescription: seo.ogDescription,
       twitterTitle: seo.twitterTitle,
       twitterDescription: seo.twitterDescription,
+      alternates: seo.alternates,
       robots: seo.robots,
     });
-  }, [copy.htmlLang, locale, pathname]);
+  }, [activeToolId, locale, messages, routeKind]);
 
-  function handleLocaleChange(nextLocale: Locale) {
-    if (nextLocale === locale) return;
-    setLocale(nextLocale);
-    persistLocale(nextLocale);
+  function handleLanguageSelect(choice: LanguageChoice) {
+    void applyLocaleLoad({ kind: 'manual', choice });
   }
 
   function handleToggleFavorite(id: ToolId) {
     preferencesStore.toggleFavorite(id);
   }
 
-  function navigate(targetPath: string) {
-    const normalized = normalizeRoutePath(targetPath);
-    if (normalized === pathname) return;
-    const url = new URL(window.location.href);
-    url.pathname = normalized;
-    window.history.pushState(null, '', url.toString());
-    setPathname(normalized);
+  function navigateTo(targetToolId: ToolId | null) {
+    const targetKind: 'hub' | 'tool' = targetToolId ? 'tool' : 'hub';
+    if (routeKind === targetKind && activeToolId === targetToolId) {
+      return;
+    }
+
+    // Cancel any in-flight language switch so its stale route/locale cannot overwrite this navigation.
+    switchSeqRef.current += 1;
+    setLoadingLocale(false);
+    setFailedLoad(null);
+
+    const nextPath = buildToolsPath(locale, targetToolId);
+    try {
+      window.history.pushState(null, '', nextPath);
+    } catch {
+      // Ignore history API restrictions
+    }
+    routeKindRef.current = targetKind;
+    activeToolIdRef.current = targetToolId;
+    setRouteKind(targetKind);
+    setActiveToolId(targetToolId);
     setRetryNonce(0);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  function handleSpaLinkClick(e: MouseEvent<HTMLAnchorElement>, path: string) {
+  function handleHubLinkClick(e: MouseEvent<HTMLAnchorElement>) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
     e.preventDefault();
-    navigate(path);
+    navigateTo(null);
   }
 
+  const fogappsHref = buildCrossSiteUrl(FOGAPPS_ORIGIN, '/', locale, preference);
+  const hubHref = buildToolsPath(locale, null);
+
   return (
-    <div className="dot-grid-canvas flex min-h-dvh flex-col overflow-x-clip text-ink">
+    <PixelUiProvider
+      dir={localeMeta.dir}
+      comboboxToggleLabel={messages.workbenches.common.comboboxToggle}
+      comboboxEmptyText={messages.workbenches.common.comboboxEmpty}
+    >
+      <div
+        lang={localeMeta.htmlLang}
+        dir={localeMeta.dir}
+        className="dot-grid-canvas flex min-h-dvh flex-col overflow-x-clip text-ink"
+      >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:border-2 focus:border-ink focus:bg-mint focus:px-3 focus:py-1.5 focus:text-sm focus:font-bold focus:text-ink"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-50 focus:border-2 focus:border-ink focus:bg-mint focus:px-3 focus:py-1.5 focus:text-sm focus:font-bold focus:text-ink"
       >
-        {copy.nav.skipToContent}
+        {messages.nav.skipToContent}
       </a>
 
       {/* Shared Persistent Header with additive mobile safe-area insets */}
@@ -166,14 +302,14 @@ export default function App() {
       >
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
           {/* Left: Brand Breadcrumb */}
-          <div className="flex min-w-0 items-center gap-2">
+          <div dir="ltr" className="flex shrink-0 items-center gap-2">
             <a
-              href="https://fogapps.com"
+              href={fogappsHref}
               lang="en"
               className="inline-flex items-center gap-2 text-ink no-underline hover:opacity-85"
             >
               <PixelFogEmblem className="h-7 w-7 shrink-0 shadow-[2px_2px_0_#111111]" />
-              <span className="text-sm font-black tracking-[-0.03em] text-ink sm:text-[15px]">
+              <span className="text-sm font-black tracking-[-0.03em] whitespace-nowrap text-ink sm:text-[15px]">
                 fogapps.com
               </span>
             </a>
@@ -181,9 +317,9 @@ export default function App() {
               /
             </span>
             <a
-              href="/"
+              href={hubHref}
               lang="en"
-              onClick={(e) => handleSpaLinkClick(e, '/')}
+              onClick={handleHubLinkClick}
               className="border-2 border-ink bg-mint px-2 py-0.5 font-mono text-xs font-black text-ink no-underline shadow-[2px_2px_0_#111111] transition-colors hover:bg-mint-hover"
             >
               tools
@@ -192,27 +328,30 @@ export default function App() {
 
           {/* Compact accessible select remains keyboard-friendly at every viewport size. */}
           <nav
-            aria-label={locale === 'zh' ? '工具导航' : 'Tool navigation'}
+            aria-label={messages.nav.toolNavigation}
             className="order-3 w-full sm:order-2 sm:w-auto"
           >
             <label className="sr-only" htmlFor="tool-navigation">
-              {locale === 'zh' ? '选择工具' : 'Choose a tool'}
+              {messages.nav.chooseTool}
             </label>
             <PixelSelect
               id="tool-navigation"
-              value={activeTool?.path ?? '/'}
-              onValueChange={navigate}
-              options={[{ value: '/', label: locale === 'zh' ? '全部工具' : 'All tools' }]}
+              dir={localeMeta.dir}
+              value={activeToolId ?? HUB_SELECT_VALUE}
+              onValueChange={(value) =>
+                navigateTo(value === HUB_SELECT_VALUE ? null : (value as ToolId))
+              }
+              options={[{ value: HUB_SELECT_VALUE, label: messages.nav.allTools }]}
               groups={navGroups}
-              ariaLabel={locale === 'zh' ? '选择工具' : 'Choose a tool'}
+              ariaLabel={messages.nav.chooseTool}
               className="h-9 w-full sm:w-52"
             />
           </nav>
 
-          {/* Right: PWA Controls + Local Only Badge + Language Switch */}
-          <div className="order-2 flex flex-wrap items-center justify-end gap-2 sm:order-3">
+          {/* Right: PWA Controls + Local Only Badge + Language Switcher */}
+          <div className="order-2 flex shrink-0 items-center justify-end gap-2 sm:order-3">
             <PwaHeaderControls
-              locale={locale}
+              messages={messages}
               snapshot={pwaSnapshot}
               onInstall={() => {
                 void pwaController.promptInstall();
@@ -223,54 +362,50 @@ export default function App() {
             />
 
             <div
-              title={copy.nav.localOnlyTitle}
+              title={messages.nav.localOnlyTitle}
               className="hidden h-[30px] items-center gap-1.5 border-2 border-ink bg-mint-soft px-2.5 font-mono text-[11px] font-extrabold text-ink shadow-[2px_2px_0_#111111] lg:inline-flex"
             >
               <PixelShieldIcon className="h-3.5 w-3.5 shrink-0" />
-              <StableText
-                locale={locale}
-                className="inline-grid place-items-center whitespace-nowrap"
-                en={SITE_COPY.en.nav.localOnly}
-                zh={SITE_COPY.zh.nav.localOnly}
-              />
+              <span className="whitespace-nowrap">{messages.nav.localOnly}</span>
             </div>
 
-            <div
-              role="group"
-              aria-label={copy.nav.languageGroupLabel}
-              className="inline-flex h-[30px] border-2 border-ink bg-white text-xs font-bold shadow-[2px_2px_0_#111111]"
-            >
-              <button
-                type="button"
-                lang="en"
-                data-testid="lang-en"
-                onClick={() => handleLocaleChange('en')}
-                aria-pressed={locale === 'en'}
-                className={`flex w-[40px] cursor-pointer items-center justify-center transition-colors ${
-                  locale === 'en' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/45'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                lang="zh-CN"
-                data-testid="lang-zh"
-                onClick={() => handleLocaleChange('zh')}
-                aria-pressed={locale === 'zh'}
-                className={`flex w-[40px] cursor-pointer items-center justify-center border-l-2 border-ink transition-colors ${
-                  locale === 'zh' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/45'
-                }`}
-              >
-                中文
-              </button>
-            </div>
+            <LanguageSwitcher
+              displayLocale={locale}
+              preference={preference}
+              browserLocale={browserLocale}
+              ariaLabel={messages.nav.languageLabel}
+              followBrowserTemplate={messages.nav.followBrowser}
+              loading={loadingLocale}
+              onSelect={handleLanguageSelect}
+            />
           </div>
         </div>
       </header>
 
+      {failedLoad && (
+        <div className="safe-x w-full">
+          <div className="mx-auto w-full max-w-[1160px] px-4 pt-3 sm:px-6 lg:px-8">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 border-2 border-ink bg-rose-soft px-3.5 py-2 text-xs font-bold text-ink shadow-[3px_3px_0_#111111]"
+            >
+              <span>{messages.nav.loadError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void applyLocaleLoad(failedLoad);
+                }}
+                className="cursor-pointer border-2 border-ink bg-white px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-ink hover:bg-mint-soft"
+              >
+                {messages.nav.retry}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <PwaNoticeBanners
-        locale={locale}
+        messages={messages}
         snapshot={pwaSnapshot}
         onDismissIosGuide={() => pwaController.setIosGuideOpen(false)}
       />
@@ -278,32 +413,36 @@ export default function App() {
       {/* Main Content: safe-x sits on outer wrapper so inner px-* stays intact */}
       <main id="main-content" className="safe-x w-full flex-1">
         <div className="mx-auto w-full max-w-[1160px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          {pathname === '/' && (
+          {routeKind === 'hub' && (
             <HubPage
               locale={locale}
+              messages={messages}
               favorites={preferences.favorites}
               recents={preferences.recents}
               onToggleFavorite={handleToggleFavorite}
-              onNavigate={navigate}
+              onNavigate={navigateTo}
             />
           )}
-          {ActiveView && (
+          {routeKind === 'tool' && ActiveView && activeToolId && (
             <ToolLoadErrorBoundary
-              key={`${pathname}:${retryNonce}`}
-              locale={locale}
+              key={`${activeToolId}:${retryNonce}`}
+              messages={messages}
               isOnline={pwaSnapshot.isOnline}
               onRetry={() => setRetryNonce((n) => n + 1)}
-              onNavigateHome={() => navigate('/')}
+              onNavigateHome={() => navigateTo(null)}
             >
-              <Suspense
-                fallback={<p role="status">{locale === 'zh' ? '加载中…' : 'Loading…'}</p>}
-              >
-                <ActiveView locale={locale} />
+              <Suspense fallback={<p role="status">{messages.nav.loading}</p>}>
+                <ActiveView locale={locale} messages={messages} />
               </Suspense>
             </ToolLoadErrorBoundary>
           )}
-          {pathname !== '/' && !activeTool && (
-            <NotFoundPage locale={locale} pathname={pathname} onNavigate={navigate} />
+          {routeKind === 'not-found' && (
+            <NotFoundPage
+              locale={locale}
+              messages={messages}
+              pathname={notFoundPath}
+              onNavigateHome={() => navigateTo(null)}
+            />
           )}
         </div>
       </main>
@@ -312,21 +451,16 @@ export default function App() {
       <footer className="safe-x safe-bottom w-full border-t-2 border-ink/15">
         <div className="mx-auto flex max-w-[1160px] flex-col items-start justify-between gap-2 px-4 py-4 font-mono text-xs text-ink-subtle sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span lang="en" className="font-bold text-ink">
+            <span lang="en" dir="ltr" className="font-bold text-ink">
               Wh1isper · tools.fogapps.com
             </span>
             <span aria-hidden="true">/</span>
-            <StableText
-              locale={locale}
-              className="inline-grid items-center whitespace-nowrap"
-              en={SITE_COPY.en.footer.note}
-              zh={SITE_COPY.zh.footer.note}
-            />
+            <span>{messages.footer.note}</span>
           </div>
 
-          <div lang="en" className="flex items-center gap-4">
+          <div lang="en" dir="ltr" className="flex items-center gap-4">
             <a
-              href="https://fogapps.com"
+              href={fogappsHref}
               className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
             >
               fogapps.com
@@ -343,5 +477,6 @@ export default function App() {
         </div>
       </footer>
     </div>
+    </PixelUiProvider>
   );
 }

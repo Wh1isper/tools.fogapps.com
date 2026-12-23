@@ -18,10 +18,62 @@ import {
   type JSONWebKeySet,
 } from 'jose';
 import {
+  Base64Error,
   decodeBase64ToBytes,
   decodeBase64ToUtf8,
   encodeBase64Bytes,
+  type Base64ErrorCode,
 } from './base64';
+
+export type JwtErrorCode =
+  | 'jwsHeaderEmpty'
+  | 'jweHeaderEmpty'
+  | 'partNotValidJson'
+  | 'partMustBeJsonObject'
+  | 'unableToParseJws'
+  | 'unableToParseJwe'
+  | 'invalidSegmentCount'
+  | 'notCompactJws'
+  | 'unsecuredAlgNone'
+  | 'unsupportedJwsAlg'
+  | 'signatureVerifyFailed'
+  | 'verifyKeyEmpty'
+  | 'invalidJwkOrJwksJson'
+  | 'invalidJwkJson'
+  | 'unsupportedVerifyKeyFormat'
+  | 'signKeyRequired'
+  | 'unsupportedSignKeyFormat'
+  | 'encryptKeyRequired'
+  | 'unsupportedEncryptKeyFormat'
+  | 'decryptKeyRequired'
+  | 'jwksKeysEmpty'
+  | 'unsupportedDecryptKeyFormat'
+  | 'notCompactJwe'
+  | 'jweMissingAlgOrEnc'
+  | 'unknownKeyPreset'
+  | 'convertKeyEmpty'
+  | 'invalidJwkOrJwksInput'
+  | 'jsonMustBeJwkOrJwks'
+  | 'spkiImportFailed'
+  | 'x509ExtractFailed'
+  | 'pkcs8ImportFailed'
+  | 'unrecognizedKeyFormat';
+
+export class JwtError extends Error {
+  readonly code: JwtErrorCode;
+  readonly params?: Record<string, string | number>;
+
+  constructor(
+    code: JwtErrorCode,
+    message: string,
+    params?: Record<string, string | number>,
+  ) {
+    super(message);
+    this.name = 'JwtError';
+    this.code = code;
+    this.params = params;
+  }
+}
 
 export type JwsAlgorithm =
   | 'HS256'
@@ -176,6 +228,7 @@ export interface InspectedJws {
   payload: Record<string, unknown> | null;
   payloadText: string;
   payloadIsJson: boolean;
+  binaryPayloadBytes?: number;
   alg: string | undefined;
   isUnsecuredNone: boolean;
 }
@@ -193,6 +246,9 @@ export interface InspectedInvalid {
   kind: 'invalid';
   raw: string;
   error: string;
+  code?: JwtErrorCode;
+  base64Code?: Base64ErrorCode;
+  params?: Record<string, string | number>;
 }
 
 export interface InspectedEmpty {
@@ -211,10 +267,14 @@ function decodeJsonObjectPart(segment: string, label: string): Record<string, un
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error(`${label} is not valid JSON.`);
+    throw new JwtError('partNotValidJson', `${label} is not valid JSON.`, { part: label });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`${label} must decode to a JSON object.`);
+    throw new JwtError(
+      'partMustBeJsonObject',
+      `${label} must decode to a JSON object.`,
+      { part: label },
+    );
   }
   return parsed as Record<string, unknown>;
 }
@@ -229,7 +289,12 @@ export function inspectCompactToken(input: string): InspectedToken {
   if (segments.length === 3) {
     const [hSeg, pSeg, sSeg] = segments;
     if (!hSeg) {
-      return { kind: 'invalid', raw, error: 'JWS Protected Header segment is empty.' };
+      return {
+        kind: 'invalid',
+        raw,
+        code: 'jwsHeaderEmpty',
+        error: 'JWS Protected Header segment is empty.',
+      };
     }
     try {
       const header = decodeJsonObjectPart(hSeg, 'JWS Header');
@@ -239,6 +304,7 @@ export function inspectCompactToken(input: string): InspectedToken {
       let payloadText = '';
       let payload: Record<string, unknown> | null = null;
       let payloadIsJson = false;
+      let binaryPayloadBytes: number | undefined;
 
       if (pSeg.length > 0) {
         try {
@@ -254,7 +320,7 @@ export function inspectCompactToken(input: string): InspectedToken {
           }
         } catch {
           const bytes = decodeBase64ToBytes(pSeg, { variant: 'url', strict: false });
-          payloadText = `[Binary payload: ${bytes.length} bytes]`;
+          binaryPayloadBytes = bytes.length;
         }
       }
 
@@ -266,13 +332,21 @@ export function inspectCompactToken(input: string): InspectedToken {
         payload,
         payloadText,
         payloadIsJson,
+        ...(binaryPayloadBytes !== undefined ? { binaryPayloadBytes } : {}),
         alg,
         isUnsecuredNone,
       };
     } catch (err) {
+      if (err instanceof JwtError) {
+        return { kind: 'invalid', raw, code: err.code, params: err.params, error: err.message };
+      }
+      if (err instanceof Base64Error) {
+        return { kind: 'invalid', raw, base64Code: err.code, error: err.message };
+      }
       return {
         kind: 'invalid',
         raw,
+        code: 'unableToParseJws',
         error: err instanceof Error ? err.message : 'Unable to parse 3-part JWS token.',
       };
     }
@@ -281,7 +355,12 @@ export function inspectCompactToken(input: string): InspectedToken {
   if (segments.length === 5) {
     const [hSeg, ekSeg, ivSeg, ctSeg, tagSeg] = segments;
     if (!hSeg) {
-      return { kind: 'invalid', raw, error: 'JWE Protected Header segment is empty.' };
+      return {
+        kind: 'invalid',
+        raw,
+        code: 'jweHeaderEmpty',
+        error: 'JWE Protected Header segment is empty.',
+      };
     }
     try {
       const header = decodeJsonObjectPart(hSeg, 'JWE Protected Header');
@@ -296,9 +375,16 @@ export function inspectCompactToken(input: string): InspectedToken {
         enc,
       };
     } catch (err) {
+      if (err instanceof JwtError) {
+        return { kind: 'invalid', raw, code: err.code, params: err.params, error: err.message };
+      }
+      if (err instanceof Base64Error) {
+        return { kind: 'invalid', raw, base64Code: err.code, error: err.message };
+      }
       return {
         kind: 'invalid',
         raw,
+        code: 'unableToParseJwe',
         error: err instanceof Error ? err.message : 'Unable to parse 5-part JWE token.',
       };
     }
@@ -307,6 +393,8 @@ export function inspectCompactToken(input: string): InspectedToken {
   return {
     kind: 'invalid',
     raw,
+    code: 'invalidSegmentCount',
+    params: { count: segments.length },
     error: `Expected a 3-part JWS or 5-part JWE compact serialization (got ${segments.length} dot-separated segments).`,
   };
 }
@@ -394,7 +482,7 @@ async function resolvePublicOrVerifyKey(
 ): Promise<ResolvedKeyInfo> {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    throw new Error('Verification key or secret is empty.');
+    throw new JwtError('verifyKeyEmpty', 'Verification key or secret is empty.');
   }
 
   // Try JSON (JWK or JWKS) first if input starts with '{'
@@ -405,7 +493,10 @@ async function resolvePublicOrVerifyKey(
     } catch {
       // If symmetric UTF-8 secret literally starts with '{', fall through below
       if (!isSymmetricJwsAlg(alg) && !alg.startsWith('A') && alg !== 'dir') {
-        throw new Error('Key looks like JSON but failed to parse as valid JWK/JWKS.');
+        throw new JwtError(
+          'invalidJwkOrJwksJson',
+          'Key looks like JSON but failed to parse as valid JWK/JWKS.',
+        );
       }
       parsed = null;
     }
@@ -476,8 +567,10 @@ async function resolvePublicOrVerifyKey(
     };
   }
 
-  throw new Error(
+  throw new JwtError(
+    'unsupportedVerifyKeyFormat',
     `Unsupported key format for ${alg}. Provide SPKI PEM ("BEGIN PUBLIC KEY"), X.509 Certificate PEM, PKCS#8 Private PEM, JWK JSON, or JWKS JSON.`,
+    { alg },
   );
 }
 
@@ -488,7 +581,7 @@ async function resolveSigningKey(
 ): Promise<CryptoKey | Uint8Array> {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    throw new Error('Signing key or secret is required.');
+    throw new JwtError('signKeyRequired', 'Signing key or secret is required.');
   }
 
   if (trimmed.startsWith('{')) {
@@ -497,7 +590,10 @@ async function resolveSigningKey(
       parsed = JSON.parse(trimmed);
     } catch {
       if (!isSymmetricJwsAlg(alg)) {
-        throw new Error('Key looks like JSON but failed to parse as valid JWK.');
+        throw new JwtError(
+          'invalidJwkJson',
+          'Key looks like JSON but failed to parse as valid JWK.',
+        );
       }
     }
     if (isJwkObject(parsed)) {
@@ -515,8 +611,10 @@ async function resolveSigningKey(
     return importPKCS8(pem, alg);
   }
 
-  throw new Error(
+  throw new JwtError(
+    'unsupportedSignKeyFormat',
     `Signing with ${alg} requires a PKCS#8 Private Key PEM ("BEGIN PRIVATE KEY") or a private JWK JSON.`,
+    { alg },
   );
 }
 
@@ -530,15 +628,38 @@ export interface ClaimAssertions {
   nowEpochSeconds?: number;
 }
 
+export type ClaimCheckCode =
+  | 'expSkipped'
+  | 'expExpired'
+  | 'expValid'
+  | 'expInvalidType'
+  | 'nbfSkipped'
+  | 'nbfNotActive'
+  | 'nbfActive'
+  | 'nbfInvalidType'
+  | 'issMatch'
+  | 'issMismatch'
+  | 'subMatch'
+  | 'subMismatch'
+  | 'audMatch'
+  | 'audMismatch'
+  | 'typMatch'
+  | 'typMismatch';
+
 export interface ClaimCheckItem {
   claim: 'exp' | 'nbf' | 'iss' | 'sub' | 'aud' | 'typ';
   status: 'pass' | 'fail' | 'skipped';
+  code: ClaimCheckCode;
+  params?: Record<string, string | number>;
   message: string;
 }
 
 export interface JwsVerifyResult {
   signatureStatus: 'valid' | 'invalid' | 'unverified' | 'unsecured-none';
   signatureError?: string;
+  signatureErrorCode?: JwtErrorCode;
+  signatureBase64Code?: Base64ErrorCode;
+  signatureErrorParams?: Record<string, string | number>;
   keySource?: ResolvedKeyInfo['source'];
   derivedFromPrivate?: boolean;
   matchedKid?: string;
@@ -562,6 +683,7 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'exp',
         status: 'skipped',
+        code: 'expSkipped',
         message: 'Expiration (exp) check skipped by option.',
       });
     } else if (now >= payload.exp + tolerance) {
@@ -569,12 +691,16 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'exp',
         status: 'fail',
+        code: 'expExpired',
+        params: { delta, exp: payload.exp, tolerance },
         message: `RFC 7519 §4.1.4: Token expired ${delta}s ago (exp=${payload.exp}, tolerance=${tolerance}s).`,
       });
     } else {
       checks.push({
         claim: 'exp',
         status: 'pass',
+        code: 'expValid',
+        params: { exp: payload.exp },
         message: `Token has not expired (exp=${payload.exp}).`,
       });
     }
@@ -582,6 +708,7 @@ export function evaluateJwtClaims(
     checks.push({
       claim: 'exp',
       status: 'fail',
+      code: 'expInvalidType',
       message: 'RFC 7519 §4.1.4: "exp" claim must be a NumericDate (number).',
     });
   }
@@ -592,6 +719,7 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'nbf',
         status: 'skipped',
+        code: 'nbfSkipped',
         message: 'Not Before (nbf) check skipped by option.',
       });
     } else if (now + tolerance < payload.nbf) {
@@ -599,12 +727,16 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'nbf',
         status: 'fail',
+        code: 'nbfNotActive',
+        params: { delta, nbf: payload.nbf, tolerance },
         message: `RFC 7519 §4.1.5: Token is not active for another ${delta}s (nbf=${payload.nbf}, tolerance=${tolerance}s).`,
       });
     } else {
       checks.push({
         claim: 'nbf',
         status: 'pass',
+        code: 'nbfActive',
+        params: { nbf: payload.nbf },
         message: `Token is active (nbf=${payload.nbf}).`,
       });
     }
@@ -612,6 +744,7 @@ export function evaluateJwtClaims(
     checks.push({
       claim: 'nbf',
       status: 'fail',
+      code: 'nbfInvalidType',
       message: 'RFC 7519 §4.1.5: "nbf" claim must be a NumericDate (number).',
     });
   }
@@ -624,12 +757,19 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'iss',
         status: 'pass',
+        code: 'issMatch',
+        params: { expected: expectedIss },
         message: `Issuer matches "${expectedIss}".`,
       });
     } else {
       checks.push({
         claim: 'iss',
         status: 'fail',
+        code: 'issMismatch',
+        params: {
+          expected: expectedIss,
+          actual: actual === undefined ? '' : JSON.stringify(actual),
+        },
         message: `RFC 7519 §4.1.1: Expected iss "${expectedIss}", got ${actual === undefined ? 'missing' : JSON.stringify(actual)}.`,
       });
     }
@@ -643,12 +783,19 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'sub',
         status: 'pass',
+        code: 'subMatch',
+        params: { expected: expectedSub },
         message: `Subject matches "${expectedSub}".`,
       });
     } else {
       checks.push({
         claim: 'sub',
         status: 'fail',
+        code: 'subMismatch',
+        params: {
+          expected: expectedSub,
+          actual: actual === undefined ? '' : JSON.stringify(actual),
+        },
         message: `RFC 7519 §4.1.2: Expected sub "${expectedSub}", got ${actual === undefined ? 'missing' : JSON.stringify(actual)}.`,
       });
     }
@@ -665,12 +812,19 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'aud',
         status: 'pass',
+        code: 'audMatch',
+        params: { expected: expectedAud },
         message: `Audience includes "${expectedAud}".`,
       });
     } else {
       checks.push({
         claim: 'aud',
         status: 'fail',
+        code: 'audMismatch',
+        params: {
+          expected: expectedAud,
+          actual: actual === undefined ? '' : JSON.stringify(actual),
+        },
         message: `RFC 7519 §4.1.3: Expected aud "${expectedAud}", got ${actual === undefined ? 'missing' : JSON.stringify(actual)}.`,
       });
     }
@@ -684,12 +838,19 @@ export function evaluateJwtClaims(
       checks.push({
         claim: 'typ',
         status: 'pass',
+        code: 'typMatch',
+        params: { actual },
         message: `Header typ matches "${actual}".`,
       });
     } else {
       checks.push({
         claim: 'typ',
         status: 'fail',
+        code: 'typMismatch',
+        params: {
+          expected: expectedTyp,
+          actual: actual === undefined ? '' : JSON.stringify(actual),
+        },
         message: `RFC 7519 §5.1: Expected header typ "${expectedTyp}", got ${actual === undefined ? 'missing' : JSON.stringify(actual)}.`,
       });
     }
@@ -715,6 +876,9 @@ export async function verifyJwsToken(
         inspected.kind === 'invalid'
           ? inspected.error
           : 'Input is not a 3-part compact JWS token.',
+      signatureErrorCode: inspected.kind === 'invalid' ? inspected.code : 'notCompactJws',
+      signatureBase64Code: inspected.kind === 'invalid' ? inspected.base64Code : undefined,
+      signatureErrorParams: inspected.kind === 'invalid' ? inspected.params : undefined,
       claimsValid: false,
       claimChecks: [],
     };
@@ -729,6 +893,7 @@ export async function verifyJwsToken(
   if (inspected.isUnsecuredNone) {
     return {
       signatureStatus: 'unsecured-none',
+      signatureErrorCode: 'unsecuredAlgNone',
       signatureError:
         'RFC 7519 §6: Unsecured JWT ("alg": "none") has no cryptographic signature and must never be trusted for authentication.',
       claimsValid,
@@ -739,6 +904,8 @@ export async function verifyJwsToken(
   if (!inspected.alg || !isSupportedJwsAlgorithm(inspected.alg)) {
     return {
       signatureStatus: 'invalid',
+      signatureErrorCode: 'unsupportedJwsAlg',
+      signatureErrorParams: { alg: String(inspected.alg ?? '') },
       signatureError: `Unsupported or missing JWS algorithm "${String(inspected.alg ?? '')}".`,
       claimsValid,
       claimChecks,
@@ -781,9 +948,29 @@ export async function verifyJwsToken(
       claimChecks,
     };
   } catch (err) {
+    if (err instanceof JwtError) {
+      return {
+        signatureStatus: 'invalid',
+        signatureError: err.message,
+        signatureErrorCode: err.code,
+        signatureErrorParams: err.params,
+        claimsValid,
+        claimChecks,
+      };
+    }
+    if (err instanceof Base64Error) {
+      return {
+        signatureStatus: 'invalid',
+        signatureError: err.message,
+        signatureBase64Code: err.code,
+        claimsValid,
+        claimChecks,
+      };
+    }
     return {
       signatureStatus: 'invalid',
       signatureError: err instanceof Error ? err.message : 'Signature verification failed.',
+      signatureErrorCode: err instanceof Error ? undefined : 'signatureVerifyFailed',
       claimsValid,
       claimChecks,
     };
@@ -982,7 +1169,7 @@ async function resolveJweEncryptKey(
 ): Promise<CryptoKey | Uint8Array> {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    throw new Error('Encryption key is required.');
+    throw new JwtError('encryptKeyRequired', 'Encryption key is required.');
   }
 
   if (isPassphraseJweAlg(alg)) {
@@ -997,7 +1184,10 @@ async function resolveJweEncryptKey(
       parsed = JSON.parse(trimmed);
     } catch {
       if (isAsymmetricJweAlg(alg)) {
-        throw new Error('Key looks like JSON but failed to parse as valid JWK.');
+        throw new JwtError(
+          'invalidJwkJson',
+          'Key looks like JSON but failed to parse as valid JWK.',
+        );
       }
     }
     if (isJwkObject(parsed)) {
@@ -1028,8 +1218,10 @@ async function resolveJweEncryptKey(
     return pub as CryptoKey | Uint8Array;
   }
 
-  throw new Error(
+  throw new JwtError(
+    'unsupportedEncryptKeyFormat',
     `Encryption with ${alg} requires a Public PEM ("BEGIN PUBLIC KEY"), X.509 Certificate PEM, or JWK JSON.`,
+    { alg },
   );
 }
 
@@ -1042,7 +1234,7 @@ async function resolveJweDecryptKey(
 ): Promise<CryptoKey | Uint8Array> {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    throw new Error('Decryption key is required.');
+    throw new JwtError('decryptKeyRequired', 'Decryption key is required.');
   }
 
   if (alg.startsWith('PBES2-')) {
@@ -1057,7 +1249,10 @@ async function resolveJweDecryptKey(
       parsed = JSON.parse(trimmed);
     } catch {
       if (isAsymmetricJweAlg(alg as JweKeyAlgorithm)) {
-        throw new Error('Key looks like JSON but failed to parse as valid JWK/JWKS.');
+        throw new JwtError(
+          'invalidJwkOrJwksJson',
+          'Key looks like JSON but failed to parse as valid JWK/JWKS.',
+        );
       }
     }
     if (isJwksObject(parsed)) {
@@ -1066,7 +1261,7 @@ async function resolveJweDecryptKey(
       );
       const chosen = candidates[0] ?? parsed.keys[0];
       if (!chosen) {
-        throw new Error('JWKS "keys" array is empty.');
+        throw new JwtError('jwksKeysEmpty', 'JWKS "keys" array is empty.');
       }
       const imported = await importJWK(chosen, keyAlg);
       return imported as CryptoKey | Uint8Array;
@@ -1086,8 +1281,10 @@ async function resolveJweDecryptKey(
     return importPKCS8(pem, alg);
   }
 
-  throw new Error(
+  throw new JwtError(
+    'unsupportedDecryptKeyFormat',
     `Decryption with ${alg} requires a PKCS#8 Private Key PEM ("BEGIN PRIVATE KEY"), private JWK JSON, or JWKS JSON.`,
+    { alg },
   );
 }
 
@@ -1146,7 +1343,14 @@ export async function decryptJweToken(params: {
 }): Promise<JweDecryptResult> {
   const inspected = inspectCompactToken(params.token);
   if (inspected.kind !== 'jwe') {
-    throw new Error(
+    if (inspected.kind === 'invalid' && inspected.code) {
+      throw new JwtError(inspected.code, inspected.error, inspected.params);
+    }
+    if (inspected.kind === 'invalid' && inspected.base64Code) {
+      throw new Base64Error(inspected.base64Code, inspected.error);
+    }
+    throw new JwtError(
+      'notCompactJwe',
       inspected.kind === 'invalid'
         ? inspected.error
         : 'Input is not a valid 5-part compact JWE token.',
@@ -1154,7 +1358,10 @@ export async function decryptJweToken(params: {
   }
 
   if (!inspected.alg || !inspected.enc) {
-    throw new Error('JWE Protected Header is missing required "alg" or "enc" parameter.');
+    throw new JwtError(
+      'jweMissingAlgOrEnc',
+      'JWE Protected Header is missing required "alg" or "enc" parameter.',
+    );
   }
 
   const headerKid = typeof inspected.header.kid === 'string' ? inspected.header.kid : undefined;
@@ -1240,7 +1447,7 @@ export async function generateStudioKey(
 ): Promise<StudioKeyResult> {
   const meta = KEY_STUDIO_PRESETS.find((p) => p.id === preset);
   if (!meta) {
-    throw new Error(`Unknown key preset "${preset}".`);
+    throw new JwtError('unknownKeyPreset', `Unknown key preset "${preset}".`, { preset });
   }
 
   if (meta.group === 'symmetric') {
@@ -1351,7 +1558,10 @@ export async function inspectAndConvertKey(
 ): Promise<StudioKeyResult> {
   const trimmed = input.trim();
   if (!trimmed) {
-    throw new Error('Paste a PEM key, X.509 certificate, or JWK JSON to inspect and convert.');
+    throw new JwtError(
+      'convertKeyEmpty',
+      'Paste a PEM key, X.509 certificate, or JWK JSON to inspect and convert.',
+    );
   }
 
   // Case 1: JSON JWK or JWKS
@@ -1360,19 +1570,25 @@ export async function inspectAndConvertKey(
     try {
       parsed = JSON.parse(trimmed);
     } catch {
-      throw new Error('Invalid JSON: could not parse JWK or JWKS.');
+      throw new JwtError(
+        'invalidJwkOrJwksInput',
+        'Invalid JSON: could not parse JWK or JWKS.',
+      );
     }
 
     let jwk: JWK;
     if (isJwksObject(parsed)) {
       if (parsed.keys.length === 0) {
-        throw new Error('JWKS "keys" array is empty.');
+        throw new JwtError('jwksKeysEmpty', 'JWKS "keys" array is empty.');
       }
       jwk = parsed.keys[0];
     } else if (isJwkObject(parsed)) {
       jwk = parsed;
     } else {
-      throw new Error('JSON must be a JWK (with "kty") or a JWKS (with "keys" array).');
+      throw new JwtError(
+        'jsonMustBeJwkOrJwks',
+        'JSON must be a JWK (with "kty") or a JWKS (with "keys" array).',
+      );
     }
 
     const thumbprint = await calculateJwkThumbprint(jwk, 'sha256');
@@ -1464,7 +1680,10 @@ export async function inspectAndConvertKey(
         // Try next algorithm
       }
     }
-    throw new Error('Could not import SPKI Public Key PEM with any supported Web Crypto algorithm.');
+    throw new JwtError(
+      'spkiImportFailed',
+      'Could not import SPKI Public Key PEM with any supported Web Crypto algorithm.',
+    );
   }
 
   if (pem.includes('-----BEGIN CERTIFICATE-----')) {
@@ -1491,7 +1710,10 @@ export async function inspectAndConvertKey(
         // Try next algorithm
       }
     }
-    throw new Error('Could not extract public key from X.509 Certificate PEM.');
+    throw new JwtError(
+      'x509ExtractFailed',
+      'Could not extract public key from X.509 Certificate PEM.',
+    );
   }
 
   if (pem.includes('-----BEGIN PRIVATE KEY-----')) {
@@ -1524,10 +1746,14 @@ export async function inspectAndConvertKey(
         // Try next algorithm
       }
     }
-    throw new Error('Could not import PKCS#8 Private Key PEM with any supported Web Crypto algorithm.');
+    throw new JwtError(
+      'pkcs8ImportFailed',
+      'Could not import PKCS#8 Private Key PEM with any supported Web Crypto algorithm.',
+    );
   }
 
-  throw new Error(
+  throw new JwtError(
+    'unrecognizedKeyFormat',
     'Unrecognized key format. Paste a PEM block (PUBLIC KEY, PRIVATE KEY, or CERTIFICATE) or a JWK/JWKS JSON object.',
   );
 }
@@ -1616,22 +1842,19 @@ export function formatNumericDate(epochSeconds: number, nowEpochSeconds?: number
   return { isoUtc, localFormatted, state, diffSeconds };
 }
 
-export function formatDurationHuman(totalSeconds: number, locale: 'en' | 'zh'): string {
+export interface DurationParts {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export function decomposeDuration(totalSeconds: number): DurationParts {
   const abs = Math.abs(Math.round(totalSeconds));
-  const days = Math.floor(abs / 86400);
-  const hours = Math.floor((abs % 86400) / 3600);
-  const mins = Math.floor((abs % 3600) / 60);
-  const secs = abs % 60;
-
-  if (locale === 'zh') {
-    if (days > 0) return `${days} 天 ${hours} 小时`;
-    if (hours > 0) return `${hours} 小时 ${mins} 分钟`;
-    if (mins > 0) return `${mins} 分钟 ${secs} 秒`;
-    return `${secs} 秒`;
-  }
-
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
+  return {
+    days: Math.floor(abs / 86400),
+    hours: Math.floor((abs % 86400) / 3600),
+    minutes: Math.floor((abs % 3600) / 60),
+    seconds: abs % 60,
+  };
 }

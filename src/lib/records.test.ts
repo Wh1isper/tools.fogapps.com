@@ -7,6 +7,7 @@ test('JSONL retains valid lines and reports line numbers', () => {
   expect(parseRecords('{"x":1}\nno\n{"x":2}')).toEqual({
     values: [{ x: 1 }, { x: 2 }],
     diagnostics: ['Line 2: invalid JSON'],
+    diagnosticItems: [{ code: 'invalidJsonLine', line: 2 }],
   });
 });
 test('MCP pairs out of order and distinguishes tool and RPC errors', () => {
@@ -27,6 +28,10 @@ test('MCP never guesses duplicate or missing IDs', () => {
   ]);
   expect(result.calls.every((c) => !c.request || !c.response)).toBe(true);
   expect(result.diagnostics.length).toBe(2);
+  expect(result.diagnosticItems).toEqual([
+    { code: 'missingResponseId' },
+    { code: 'duplicateId', id: 'number:1' },
+  ]);
 });
 test('trace pairs OpenAI and Anthropic calls and derives duration', () => {
   const result = inspectTrace([

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { convertMessages, type Format } from './messages';
+import { MessagesValidationError, convertMessages, type Format } from './messages';
 
 const samples = {
   ChatCompletion: {
@@ -459,4 +459,15 @@ test('requires or accepts an explicit Anthropic cap and reports actual streaming
   );
   expect(added.output.stream_options).toEqual({ include_usage: true });
   expect(added.warnings).toContain('streamOptions');
+
+  try {
+    await convertMessages({ messages: [{ role: 'user', content: 'hi' }], foo: 1 }, 'chat', 'responses', 'gpt');
+    throw new Error('expected validation error');
+  } catch (err) {
+    expect(err).toBeInstanceOf(MessagesValidationError);
+    if (err instanceof MessagesValidationError) {
+      expect(err.code).toBe('unsupportedField');
+      expect(err.path).toBe('$.foo');
+    }
+  }
 });

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>tools.fogapps.com — Local-Only Developer Tools</title>
     <meta
       name="description"
-      content="Fast, browser-local developer utilities by Wh1isper: RFC 4648 Base64 workbench and RFC-compliant JWT &amp; JOSE debugger, signer, JWE encryptor, and JWK studio. Zero server calls."
+      content="Browser-local developer utilities for Base64, JWT &amp; JOSE, SSE streams, prompt diffs, JSON/YAML/TOML, timestamps/cron, IDs, Pydantic/JSON Schema, agent traces, MCP logs, BPE tokens, and LLM request conversion."
     />
     <meta name="author" content="Wh1isper" />
     <meta name="theme-color" content="#FFFFFF" />
@@ -22,37 +22,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://tools.fogapps.com/" />
     <meta property="og:site_name" content="tools.fogapps.com" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="tools.fogapps.com — Local-Only Developer Tools" />
     <meta
       property="og:description"
-      content="Browser-local RFC 4648 Base64 workbench and full JWT/JWS/JWE/JWK studio powered by Web Crypto. Your keys and payloads never leave your browser."
+      content="Fast, browser-local developer workbenches powered by native Web APIs and Web Crypto. Inputs stay on your device."
     />
 
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="tools.fogapps.com — Local-Only Developer Tools" />
     <meta
       name="twitter:description"
-      content="Local-only Base64 and JWT/JOSE developer workbenches by Wh1isper."
+      content="Browser-local developer tools by Wh1isper: Base64, JWT/JOSE, data formats, cron, tokens, and LLM protocols."
     />
-
-    <script>
-      (function () {
-        try {
-          var params = new URLSearchParams(window.location.search);
-          var q = (params.get('lang') || '').trim().toLowerCase();
-          var stored = window.localStorage.getItem('fogapps:lang');
-          var lang = null;
-          if (q === 'zh' || q.startsWith('zh-')) lang = 'zh';
-          else if (q === 'en' || q.startsWith('en-')) lang = 'en';
-          else if (stored === 'zh' || stored === 'en') lang = stored;
-          else {
-            var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-            lang = nav.toLowerCase().startsWith('zh') ? 'zh' : 'en';
-          }
-          document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-        } catch (_) {}
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

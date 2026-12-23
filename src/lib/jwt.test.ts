@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { encodeUtf8ToBase64 } from './base64';
+import { encodeBase64Bytes, encodeUtf8ToBase64 } from './base64';
 import {
+  JwtError,
   createSampleJws,
+  decomposeDuration,
   decryptJweToken,
   encryptJweToken,
   generateJweKeyMaterial,
@@ -279,5 +281,76 @@ describe('JWT & JOSE RFC suite', () => {
     const x25519Inspected = await inspectAndConvertKey(x25519.publicPem!);
     expect(x25519Inspected.crv).toBe('X25519');
     expect(x25519Inspected.thumbprint).toBe(x25519.thumbprint);
+  });
+
+  test('decomposes durations into pure parts and emits typed claim check codes', async () => {
+    expect(decomposeDuration(90061)).toEqual({ days: 1, hours: 1, minutes: 1, seconds: 1 });
+    expect(decomposeDuration(-45)).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 45 });
+
+    const sample = await createSampleJws('HS256');
+    const verified = await verifyJwsToken(sample.token, sample.verificationKey, {
+      secretEncoding: sample.secretEncoding,
+      assertions: { iss: 'https://other.example', sub: 'user_42' },
+    });
+    const issCheck = verified.claimChecks.find((c) => c.claim === 'iss');
+    const subCheck = verified.claimChecks.find((c) => c.claim === 'sub');
+    expect(issCheck?.code).toBe('issMismatch');
+    expect(issCheck?.params).toEqual({
+      expected: 'https://other.example',
+      actual: '"https://tools.fogapps.com"',
+    });
+    expect(subCheck?.code).toBe('subMatch');
+
+    const badToken = inspectCompactToken('only.two');
+    expect(badToken.kind).toBe('invalid');
+    if (badToken.kind === 'invalid') {
+      expect(badToken.code).toBe('invalidSegmentCount');
+      expect(badToken.params).toEqual({ count: 2 });
+    }
+
+    const emptySign = await signJwsToken({
+      alg: 'RS256',
+      header: { alg: 'RS256' },
+      payload: '{}',
+      keyInput: '',
+    }).catch((err: unknown) => err);
+    expect(emptySign).toBeInstanceOf(JwtError);
+    if (emptySign instanceof JwtError) {
+      expect(emptySign.code).toBe('signKeyRequired');
+    }
+
+    const badFormat = await inspectAndConvertKey('not-a-pem-or-jwk').catch((err: unknown) => err);
+    expect(badFormat).toBeInstanceOf(JwtError);
+    if (badFormat instanceof JwtError) {
+      expect(badFormat.code).toBe('unrecognizedKeyFormat');
+    }
+  });
+
+  test('reports non-UTF-8 JWS payloads as structured binary byte count without altering literal UTF-8 payloads', () => {
+    const header = encodeUtf8ToBase64(JSON.stringify({ alg: 'HS256' }), {
+      variant: 'url',
+      padding: false,
+    });
+    const rawBytes = new Uint8Array([0xff, 0xfe, 0x00, 0x80]);
+    const binarySegment = encodeBase64Bytes(rawBytes, { variant: 'url', padding: false });
+    const inspectedBinary = inspectCompactToken(`${header}.${binarySegment}.sig`);
+    expect(inspectedBinary.kind).toBe('jws');
+    if (inspectedBinary.kind === 'jws') {
+      expect(inspectedBinary.payload).toBeNull();
+      expect(inspectedBinary.payloadIsJson).toBe(false);
+      expect(inspectedBinary.payloadText).toBe('');
+      expect(inspectedBinary.binaryPayloadBytes).toBe(4);
+    }
+
+    const literalText = '[Binary payload: 4 bytes]';
+    const textSegment = encodeUtf8ToBase64(literalText, { variant: 'url', padding: false });
+    const inspectedText = inspectCompactToken(`${header}.${textSegment}.sig`);
+    expect(inspectedText.kind).toBe('jws');
+    if (inspectedText.kind === 'jws') {
+      expect(inspectedText.payload).toBeNull();
+      expect(inspectedText.payloadIsJson).toBe(false);
+      expect(inspectedText.payloadText).toBe(literalText);
+      expect(inspectedText.binaryPayloadBytes).toBeUndefined();
+    }
   });
 });

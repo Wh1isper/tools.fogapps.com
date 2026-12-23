@@ -13,16 +13,25 @@ import type { SwConfig, SwToClientMessage } from './types';
 const CONFIG: SwConfig = {
   version: '0123456789abcdef',
   cachePrefix: 'fogapps-offline-',
+  shellUrl: '/offline-shell',
   entryAssets: ['/assets/index-entry.js', '/assets/index-entry.css'],
-  routes: ['/', '/base64', '/jwt', '/tokenizer', '/messages'],
+  routes: [
+    '/',
+    '/base64',
+    '/jwt',
+    '/tokenizer',
+    '/messages',
+    '/zh-cn',
+    '/zh-cn/jwt',
+    '/ja/tokenizer',
+    '/ar/jwt',
+  ],
   assets: [
-    { url: '/', bytes: 4000, kind: 'html' },
-    { url: '/base64', bytes: 2500, kind: 'html' },
-    { url: '/jwt', bytes: 2600, kind: 'html' },
-    { url: '/tokenizer', bytes: 2400, kind: 'html' },
-    { url: '/messages', bytes: 2400, kind: 'html' },
+    { url: '/offline-shell', bytes: 1800, kind: 'html' },
     { url: '/assets/index-entry.js', bytes: 88000, kind: 'asset' },
     { url: '/assets/index-entry.css', bytes: 7000, kind: 'asset' },
+    { url: '/assets/ja-locale.js', bytes: 5200, kind: 'asset' },
+    { url: '/assets/ar-locale.js', bytes: 5400, kind: 'asset' },
     { url: '/assets/tokenizer.worker-abc.js', bytes: 1640000, kind: 'asset' },
     { url: '/assets/rosetta-xyz.js', bytes: 140000, kind: 'asset' },
     { url: '/favicon.svg', bytes: 600, kind: 'static' },
@@ -31,8 +40,8 @@ const CONFIG: SwConfig = {
   ],
 };
 
-function makeHtml(version = CONFIG.version, entryJs = '/assets/index-entry.js') {
-  return `<!doctype html><html><head><meta name="fogapps-build" content="${version}" /><script type="module" src="${entryJs}"></script><link rel="stylesheet" href="/assets/index-entry.css"></head><body>ok</body></html>`;
+function makeHtml(version = CONFIG.version, entryJs = '/assets/index-entry.js', body = 'shell') {
+  return `<!doctype html><html><head><meta name="fogapps-build" content="${version}" /><script type="module" src="${entryJs}"></script><link rel="stylesheet" href="/assets/index-entry.css"></head><body>${body}</body></html>`;
 }
 
 function createMemoryCacheStorage(): {
@@ -68,8 +77,8 @@ function createMemoryCacheStorage(): {
 }
 
 function makeResponseForUrl(url: string, version = CONFIG.version): Response {
-  if (CONFIG.routes.includes(url)) {
-    return new Response(makeHtml(version), {
+  if (url === CONFIG.shellUrl || CONFIG.routes.includes(url)) {
+    return new Response(makeHtml(version, '/assets/index-entry.js', `route:${url}`), {
       status: 200,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
     });
@@ -116,7 +125,12 @@ function createTestEnv(
   const fetchSpy = vi.fn(
     fetchImpl ??
       (async (input: RequestInfo | URL) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : new URL(input.url).pathname;
+        const url =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.pathname
+              : new URL(input.url).pathname;
         return makeResponseForUrl(url);
       }),
   );
@@ -134,7 +148,7 @@ function createTestEnv(
   return { env, store, messages, claim, fetchSpy };
 }
 
-describe('sw-core offline bundle, validation, and routing', () => {
+describe('sw-core neutral offline shell, 208-route allowlist, validation, and resilience', () => {
   test('verifyHtmlBuildVersion requires exact build version and all entry assets', () => {
     expect(verifyHtmlBuildVersion(makeHtml(CONFIG.version), CONFIG)).toBe(true);
     expect(verifyHtmlBuildVersion(makeHtml('ffffffffffffffff'), CONFIG)).toBe(false);
@@ -143,7 +157,7 @@ describe('sw-core offline bundle, validation, and routing', () => {
     );
   });
 
-  test('install caches entire closed manifest, reports weighted progress, and emits ready', async () => {
+  test('install caches neutral shell, locale chunks, worker, and static assets, emitting ready', async () => {
     const { env, store, messages } = createTestEnv();
     const sw = createSwController(env, CONFIG);
 
@@ -154,6 +168,8 @@ describe('sw-core offline bundle, validation, and routing', () => {
 
     const bucket = store.get(getCacheName(CONFIG));
     expect(bucket?.size).toBe(CONFIG.assets.length);
+    expect(bucket?.has('/offline-shell')).toBe(true);
+    expect(bucket?.has('/assets/ja-locale.js')).toBe(true);
     expect(messages.some((m) => m.type === 'OFFLINE_PROGRESS')).toBe(true);
     expect(messages[messages.length - 1]).toMatchObject({
       type: 'OFFLINE_READY',
@@ -162,11 +178,11 @@ describe('sw-core offline bundle, validation, and routing', () => {
     });
   });
 
-  test('install rejects if unhashed HTML has a newer build version (prevents mixing v2 HTML into v1 cache)', async () => {
+  test('install rejects if neutral offline shell has a mismatched build version', async () => {
     const { env, messages } = createTestEnv(async (input) => {
       const url = typeof input === 'string' ? input : String(input);
-      if (url === '/base64') {
-        return makeResponseForUrl('/base64', '9999999999999999');
+      if (url === '/offline-shell') {
+        return makeResponseForUrl('/offline-shell', '9999999999999999');
       }
       return makeResponseForUrl(url);
     });
@@ -180,7 +196,7 @@ describe('sw-core offline bundle, validation, and routing', () => {
     });
   });
 
-  test('install rejects redirected responses and HTML error pages disguised as JS assets', async () => {
+  test('install rejects redirected responses and HTML/text-plain responses disguised as JS/CSS assets', async () => {
     const { env } = createTestEnv(async (input) => {
       const url = typeof input === 'string' ? input : String(input);
       if (url === '/assets/rosetta-xyz.js') {
@@ -191,19 +207,49 @@ describe('sw-core offline bundle, validation, and routing', () => {
       }
       return makeResponseForUrl(url);
     });
-    const sw = createSwController(env, CONFIG);
-    await expect(sw.onInstall()).rejects.toThrow(/Unexpected MIME type/i);
+    await expect(createSwController(env, CONFIG).onInstall()).rejects.toThrow(
+      /Unexpected MIME type/i,
+    );
 
     const redirectedEnv = createTestEnv(async (input) => {
       const url = typeof input === 'string' ? input : String(input);
       const res = makeResponseForUrl(url);
-      if (url === '/jwt') {
+      if (url === '/offline-shell') {
         Object.defineProperty(res, 'redirected', { value: true });
       }
       return res;
     });
-    const sw2 = createSwController(redirectedEnv.env, CONFIG);
-    await expect(sw2.onInstall()).rejects.toThrow(/redirect/i);
+    await expect(createSwController(redirectedEnv.env, CONFIG).onInstall()).rejects.toThrow(
+      /redirect/i,
+    );
+
+    const jsPlain = createTestEnv(async (input) => {
+      const url = typeof input === 'string' ? input : String(input);
+      if (url === '/assets/index-entry.js') {
+        return new Response('console.log(1)', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+      return makeResponseForUrl(url);
+    });
+    await expect(createSwController(jsPlain.env, CONFIG).onInstall()).rejects.toThrow(
+      /Unexpected MIME type/i,
+    );
+
+    const cssPlain = createTestEnv(async (input) => {
+      const url = typeof input === 'string' ? input : String(input);
+      if (url === '/assets/index-entry.css') {
+        return new Response('body{}', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain' },
+        });
+      }
+      return makeResponseForUrl(url);
+    });
+    await expect(createSwController(cssPlain.env, CONFIG).onInstall()).rejects.toThrow(
+      /Unexpected MIME type/i,
+    );
   });
 
   test('install retry reuses already-cached entries from the same version', async () => {
@@ -219,13 +265,9 @@ describe('sw-core offline bundle, validation, and routing', () => {
     const sw = createSwController(env, CONFIG);
 
     await expect(sw.onInstall()).rejects.toThrow(/network down/);
-    const callsAfterFirst = fetchSpy.mock.calls.length;
-    expect(callsAfterFirst).toBeGreaterThan(0);
-
     fetchSpy.mockClear();
     const audit = await sw.onInstall();
     expect(audit.ready).toBe(true);
-    // Worker and already-cached entries were not re-fetched on retry.
     const retriedUrls = fetchSpy.mock.calls.map(([u]) => String(u));
     expect(retriedUrls).toContain('/assets/rosetta-xyz.js');
     expect(retriedUrls.length).toBeLessThan(CONFIG.assets.length);
@@ -264,25 +306,28 @@ describe('sw-core offline bundle, validation, and routing', () => {
     ).toBeNull();
   });
 
-  test('fetch serves canonical offline navigations (with ?lang and trailing slash) and manifest assets', async () => {
+  test('fetch serves localized canonical offline navigations via neutral shell and cached locale/worker chunks', async () => {
     const { env, fetchSpy } = createTestEnv();
     const sw = createSwController(env, CONFIG);
     await sw.onInstall();
     fetchSpy.mockClear();
-
-    // Simulate offline network
     fetchSpy.mockRejectedValue(new Error('offline'));
 
-    const navJwt = new Request('https://tools.fogapps.com/jwt?lang=zh');
-    Object.defineProperty(navJwt, 'mode', { value: 'navigate' });
-    const jwtRes = await sw.onFetch(navJwt);
-    expect(jwtRes?.status).toBe(200);
-    expect(await jwtRes?.text()).toContain(CONFIG.version);
+    const navArJwt = new Request('https://tools.fogapps.com/ar/jwt?lang=ar');
+    Object.defineProperty(navArJwt, 'mode', { value: 'navigate' });
+    const arRes = await sw.onFetch(navArJwt);
+    expect(arRes?.status).toBe(200);
+    expect(await arRes?.text()).toContain('route:/offline-shell');
 
-    const navTrailing = new Request('https://tools.fogapps.com/base64/');
-    Object.defineProperty(navTrailing, 'mode', { value: 'navigate' });
-    const base64Res = await sw.onFetch(navTrailing);
-    expect(base64Res?.status).toBe(200);
+    const navJaTok = new Request('https://tools.fogapps.com/ja/tokenizer/');
+    Object.defineProperty(navJaTok, 'mode', { value: 'navigate' });
+    const jaRes = await sw.onFetch(navJaTok);
+    expect(jaRes?.status).toBe(200);
+
+    const localeRes = await sw.onFetch(
+      new Request('https://tools.fogapps.com/assets/ja-locale.js'),
+    );
+    expect(localeRes?.status).toBe(200);
 
     const workerRes = await sw.onFetch(
       new Request('https://tools.fogapps.com/assets/tokenizer.worker-abc.js'),
@@ -291,30 +336,29 @@ describe('sw-core offline bundle, validation, and routing', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  test('unknown navigation preserves real HTTP 404 both online and offline', async () => {
+  test('unknown navigation (including /en/jwt and /zh-cn/missing) preserves real HTTP 404 online and offline', async () => {
     const { env, fetchSpy } = createTestEnv();
     const sw = createSwController(env, CONFIG);
     await sw.onInstall();
 
-    // Online: delegates to network (Cloudflare 404)
     fetchSpy.mockResolvedValueOnce(
       new Response('<html>Not Found</html>', {
         status: 404,
         headers: { 'Content-Type': 'text/html' },
       }),
     );
-    const navOnline = new Request('https://tools.fogapps.com/does-not-exist');
+    const navOnline = new Request('https://tools.fogapps.com/zh-cn/missing');
     Object.defineProperty(navOnline, 'mode', { value: 'navigate' });
     const onlineRes = await sw.onFetch(navOnline);
     expect(onlineRes?.status).toBe(404);
 
-    // Offline: returns status 404 HTML from cached shell
     fetchSpy.mockRejectedValueOnce(new Error('offline'));
-    const navOffline = new Request('https://tools.fogapps.com/does-not-exist');
+    const navOffline = new Request('https://tools.fogapps.com/en/jwt');
     Object.defineProperty(navOffline, 'mode', { value: 'navigate' });
     const offlineRes = await sw.onFetch(navOffline);
     expect(offlineRes?.status).toBe(404);
     expect(offlineRes?.headers.get('content-type')).toContain('text/html');
+    expect(await offlineRes?.text()).toContain('route:/offline-shell');
   });
 
   test('audit and repair detect evicted files and restore only missing assets', async () => {
@@ -322,7 +366,6 @@ describe('sw-core offline bundle, validation, and routing', () => {
     const sw = createSwController(env, CONFIG);
     await sw.onInstall();
 
-    // Evict one asset
     store.get(getCacheName(CONFIG))?.delete('/assets/tokenizer.worker-abc.js');
     const before = await auditOfflineCache(env, CONFIG);
     expect(before.ready).toBe(false);
@@ -345,65 +388,31 @@ describe('sw-core offline bundle, validation, and routing', () => {
     expect(after.ready).toBe(true);
   });
 
-  test('install rejects 200 text/plain responses for JS and CSS assets', async () => {
-    const jsPlain = createTestEnv(async (input) => {
-      const url = typeof input === 'string' ? input : String(input);
-      if (url === '/assets/index-entry.js') {
-        return new Response('console.log(1)', {
-          status: 200,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        });
-      }
-      return makeResponseForUrl(url);
-    });
-    await expect(createSwController(jsPlain.env, CONFIG).onInstall()).rejects.toThrow(
-      /Unexpected MIME type/i,
-    );
-
-    const cssPlain = createTestEnv(async (input) => {
-      const url = typeof input === 'string' ? input : String(input);
-      if (url === '/assets/index-entry.css') {
-        return new Response('body{}', {
-          status: 200,
-          headers: { 'Content-Type': 'text/plain' },
-        });
-      }
-      return makeResponseForUrl(url);
-    });
-    await expect(createSwController(cssPlain.env, CONFIG).onInstall()).rejects.toThrow(
-      /Unexpected MIME type/i,
-    );
-  });
-
-  test('online evicted navigation prefers same-version cached shell, or passes through v2 online without polluting cache', async () => {
+  test('evicted shell passes through live v2 navigation online without polluting v1 cache', async () => {
     const v2Version = 'ffffffffffffffff';
     const { env, store, fetchSpy } = createTestEnv();
     const sw = createSwController(env, CONFIG);
     await sw.onInstall();
 
-    // Case 1: /base64 evicted while / v1 shell is still cached, server now serves v2 HTML.
-    store.get(getCacheName(CONFIG))?.delete('/base64');
+    store.get(getCacheName(CONFIG))?.delete('/offline-shell');
     fetchSpy.mockImplementation(async (input) => {
-      const url = typeof input === 'string' ? input : String(input);
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.pathname
+            : new URL(input.url).pathname;
       return makeResponseForUrl(url, v2Version);
     });
 
-    const navPartial = new Request('https://tools.fogapps.com/base64');
-    Object.defineProperty(navPartial, 'mode', { value: 'navigate' });
-    const partialRes = await sw.onFetch(navPartial);
-    expect(partialRes?.status).toBe(200);
-    expect(await partialRes?.text()).toContain(CONFIG.version);
-    // Must not pollute v1 cache with v2 HTML.
-    expect(store.get(getCacheName(CONFIG))?.has('/base64')).toBe(false);
-
-    // Case 2: Entire v1 cache evicted (no / shell either), server serves v2 HTML.
-    store.get(getCacheName(CONFIG))?.clear();
-    const navEmpty = new Request('https://tools.fogapps.com/base64');
-    Object.defineProperty(navEmpty, 'mode', { value: 'navigate' });
-    const passThroughRes = await sw.onFetch(navEmpty);
-    expect(passThroughRes?.status).toBe(200);
-    expect(await passThroughRes?.text()).toContain(v2Version);
-    expect(store.get(getCacheName(CONFIG))?.has('/base64')).toBe(false);
+    const nav = new Request('https://tools.fogapps.com/ja/tokenizer');
+    Object.defineProperty(nav, 'mode', { value: 'navigate' });
+    const res = await sw.onFetch(nav);
+    expect(res?.status).toBe(200);
+    const body = await res?.text();
+    expect(body).toContain(v2Version);
+    expect(body).toContain('route:/ja/tokenizer');
+    expect(store.get(getCacheName(CONFIG))?.has('/offline-shell')).toBe(false);
   });
 
   test('cache read/write or quota failures never swallow live online HTML or JS responses', async () => {
@@ -440,5 +449,61 @@ describe('sw-core offline bundle, validation, and routing', () => {
     );
     expect(jsRes?.status).toBe(200);
     expect(await jsRes?.text()).toContain('console.log');
+  });
+
+  test('evicted shell falls back to live canonical navigation when /offline-shell fetch throws, without caching', async () => {
+    const { env, store, fetchSpy } = createTestEnv();
+    const sw = createSwController(env, CONFIG);
+    await sw.onInstall();
+
+    store.get(getCacheName(CONFIG))?.delete('/offline-shell');
+    fetchSpy.mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.pathname
+            : new URL(input.url).pathname;
+      if (url === '/offline-shell') {
+        throw new Error('transient shell fetch error');
+      }
+      return makeResponseForUrl(url);
+    });
+
+    const nav = new Request('https://tools.fogapps.com/zh-cn/jwt');
+    Object.defineProperty(nav, 'mode', { value: 'navigate' });
+    const res = await sw.onFetch(nav);
+    expect(res?.status).toBe(200);
+    expect(await res?.text()).toContain('route:/zh-cn/jwt');
+    expect(store.get(getCacheName(CONFIG))?.has('/offline-shell')).toBe(false);
+  });
+
+  test('evicted shell returns 503 instead of an unvalidated shell when live navigation fallback also fails', async () => {
+    const v2Version = 'ffffffffffffffff';
+    const { env, store, fetchSpy } = createTestEnv();
+    const sw = createSwController(env, CONFIG);
+    await sw.onInstall();
+
+    store.get(getCacheName(CONFIG))?.delete('/offline-shell');
+    fetchSpy.mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.pathname
+            : new URL(input.url).pathname;
+      if (url === '/offline-shell') {
+        return makeResponseForUrl('/offline-shell', v2Version);
+      }
+      throw new Error('navigation network failed');
+    });
+
+    const nav = new Request('https://tools.fogapps.com/ar/jwt');
+    Object.defineProperty(nav, 'mode', { value: 'navigate' });
+    const res = await sw.onFetch(nav);
+    expect(res?.status).toBe(503);
+    const body = await res?.text();
+    expect(body).not.toContain(v2Version);
+    expect(store.get(getCacheName(CONFIG))?.has('/offline-shell')).toBe(false);
   });
 });

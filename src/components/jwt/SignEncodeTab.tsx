@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { t } from '../../i18n/copy';
-import type { Locale } from '../../i18n/locale';
+import type { CommonMessages } from '../../i18n/workbenches/core/types';
+import type {
+  Base64WorkbenchMessages,
+  JwtWorkbenchMessages,
+} from '../../i18n/workbenches/crypto/types';
 import {
   JWS_ALGORITHMS,
   generateJwsKeyMaterial,
@@ -13,8 +16,12 @@ import {
 import { CopyButton } from '../CopyButton';
 import { AlertIcon, ArrowRightIcon, KeyIcon } from '../Icons';
 import { PixelSelect } from '../PixelControls';
-import { StableText } from '../StableText';
 import { CompactTokenView } from './CompactTokenView';
+import {
+  captureJwtError,
+  resolveJwtErrorText,
+  type StructuredJwtError,
+} from './error-format';
 
 export interface SignPrefill {
   id: number;
@@ -27,8 +34,18 @@ export interface SignPrefill {
   kid?: string;
 }
 
+type SignErrorState =
+  | { kind: 'payloadObject'; detail?: string }
+  | { kind: 'headerNotObject' }
+  | { kind: 'headerJson'; detail?: string }
+  | ({ kind: 'keyGen' } & StructuredJwtError)
+  | ({ kind: 'sign' } & StructuredJwtError)
+  | null;
+
 interface SignEncodeTabProps {
-  locale: Locale;
+  messages: JwtWorkbenchMessages;
+  base64Errors: Base64WorkbenchMessages['errors'];
+  common: CommonMessages;
   prefill: SignPrefill | null;
   onSendToVerify: (token: string, verifyKey: string, secretEncoding: SecretEncoding) => void;
 }
@@ -48,7 +65,14 @@ function makeDefaultPayload(): string {
   );
 }
 
-export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTabProps) {
+export function SignEncodeTab({
+  messages,
+  base64Errors,
+  common,
+  prefill,
+  onSendToVerify,
+}: SignEncodeTabProps) {
+  const m = messages.sign;
   const [alg, setAlg] = useState<JwsAlgorithm>('HS256');
   const [headerText, setHeaderText] = useState<string>(() =>
     JSON.stringify({ alg: 'HS256', typ: 'JWT' }, null, 2),
@@ -56,12 +80,14 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
   const [payloadText, setPayloadText] = useState<string>(makeDefaultPayload);
   const [keyInput, setKeyInput] = useState<string>('fogapps-local-demo-secret-key-256bit');
   const [secretEncoding, setSecretEncoding] = useState<SecretEncoding>('utf8');
-  const [verificationKey, setVerificationKey] = useState<string>('fogapps-local-demo-secret-key-256bit');
+  const [verificationKey, setVerificationKey] = useState<string>(
+    'fogapps-local-demo-secret-key-256bit',
+  );
   const [generatedPair, setGeneratedPair] = useState<GeneratedJwsKeyMaterial | null>(null);
   const [generating, setGenerating] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signedToken, setSignedToken] = useState<string>('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SignErrorState>(null);
 
   useEffect(() => {
     if (!prefill) return;
@@ -125,12 +151,16 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
     try {
       const parsed = payloadText.trim() ? (JSON.parse(payloadText) as Record<string, unknown>) : {};
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Payload must be a JSON object to apply claim helpers.');
+        setError({ kind: 'payloadObject' });
+        return;
       }
       setPayloadText(JSON.stringify({ ...parsed, ...patch }, null, 2));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid payload JSON.');
+      setError({
+        kind: 'payloadObject',
+        detail: err instanceof Error ? err.message : undefined,
+      });
     }
   }
 
@@ -155,7 +185,7 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Key generation failed.');
+      setError({ kind: 'keyGen', ...captureJwtError(err) });
     } finally {
       setGenerating(false);
     }
@@ -163,20 +193,25 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
 
   async function handleSign() {
     setSigning(true);
+    setSignedToken('');
     setError(null);
     try {
       let headerObj: Record<string, unknown>;
+      let parsedHeader: unknown;
       try {
-        const parsed = JSON.parse(headerText);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('Header must be a JSON object.');
-        }
-        headerObj = parsed as Record<string, unknown>;
+        parsedHeader = JSON.parse(headerText);
       } catch (err) {
-        throw new Error(
-          `Header JSON error: ${err instanceof Error ? err.message : 'invalid JSON'}`,
-        );
+        setError({
+          kind: 'headerJson',
+          detail: err instanceof Error ? err.message : undefined,
+        });
+        return;
       }
+      if (!parsedHeader || typeof parsedHeader !== 'object' || Array.isArray(parsedHeader)) {
+        setError({ kind: 'headerNotObject' });
+        return;
+      }
+      headerObj = parsedHeader as Record<string, unknown>;
 
       const result = await signJwsToken({
         alg,
@@ -194,7 +229,7 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
       }
     } catch (err) {
       setSignedToken('');
-      setError(err instanceof Error ? err.message : 'Signing failed.');
+      setError({ kind: 'sign', ...captureJwtError(err) });
     } finally {
       setSigning(false);
     }
@@ -205,14 +240,14 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
   return (
     <div className="flex flex-col gap-5">
       {/* Algorithm & Key Card */}
-      <section className="neo-panel bg-white p-5">
+      <section className="neo-panel min-w-0 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <label
               htmlFor="jws-sign-alg"
               className="font-mono text-xs font-black tracking-wide text-ink uppercase"
             >
-              {t(locale, 'Algorithm', '签名算法')}
+              {m.algorithmLabel}
             </label>
             <PixelSelect
               id="jws-sign-alg"
@@ -239,7 +274,7 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
                 <button
                   type="button"
                   onClick={() => setSecretEncoding('base64')}
-                  className={`cursor-pointer border-l-2 border-ink px-2.5 py-1.5 ${
+                  className={`cursor-pointer border-s-2 border-ink px-2.5 py-1.5 ${
                     secretEncoding === 'base64' ? 'bg-ink text-white' : 'text-ink hover:bg-mint/35'
                   }`}
                 >
@@ -253,26 +288,21 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
               data-testid="jwt-sign-genkey"
               disabled={generating}
               onClick={() => void handleGenerateKey()}
-              className="neo-btn inline-flex h-9 cursor-pointer items-center gap-1.5 bg-sky px-3.5 text-xs font-extrabold text-ink"
+              className="neo-btn inline-flex min-h-9 max-w-full cursor-pointer items-center justify-center gap-1.5 bg-sky px-3.5 py-1.5 text-center text-xs leading-snug font-extrabold text-ink"
             >
               <KeyIcon className="h-3.5 w-3.5 shrink-0" />
-              <StableText
-                locale={locale}
-                en={isSymmetric ? 'Generate Secret' : 'Generate Key Pair'}
-                zh={isSymmetric ? '生成随机密钥' : '生成密钥对'}
-              />
+              <span>{isSymmetric ? m.generateSecret : m.generateKeyPair}</span>
             </button>
           </div>
         </div>
 
         <div className="mt-3.5">
           <label className="mb-1 block font-mono text-[11px] font-bold text-ink-subtle">
-            {isSymmetric
-              ? t(locale, 'HMAC Secret (or oct JWK JSON)', 'HMAC 对称密钥（或 oct JWK JSON）')
-              : t(locale, 'Private Signing Key (PKCS#8 PEM or private JWK JSON)', '签名私钥（PKCS#8 PEM 或私钥 JWK JSON）')}
+            {isSymmetric ? m.keyLabelSymmetric : m.keyLabelAsymmetric}
           </label>
           <textarea
             data-testid="jwt-sign-key-input"
+            dir="ltr"
             value={keyInput}
             onChange={(e) => {
               setKeyInput(e.target.value);
@@ -284,12 +314,8 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
             spellCheck={false}
             placeholder={
               isSymmetric
-                ? t(locale, 'Enter secret or click Generate Secret...', '输入共享密钥或点击“生成随机密钥”...')
-                : t(
-                    locale,
-                    '-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----',
-                    '-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----',
-                  )
+                ? m.keyPlaceholderSymmetric
+                : '-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----'
             }
             className="neo-input w-full p-3 font-mono text-xs leading-5 text-ink placeholder:text-ink-subtle"
           />
@@ -297,15 +323,16 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
 
         {/* Reveal matching public key when asymmetric pair was generated */}
         {generatedPair && !generatedPair.isSymmetric && generatedPair.publicPem && (
-          <div className="mt-4 grid grid-cols-1 gap-3 border-2 border-ink bg-mist-panel p-4 lg:grid-cols-2">
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
+          <div className="mt-4 grid grid-cols-1 gap-3 border-2 border-ink bg-mist-panel p-3.5 sm:p-4 lg:grid-cols-2">
+            <div className="min-w-0">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-black text-ink uppercase">
-                  {t(locale, 'Matching Public PEM (SPKI)', '对应公钥 PEM (SPKI)')}
+                  {m.matchingPublicPem}
                 </span>
-                <CopyButton text={generatedPair.publicPem} locale={locale} />
+                <CopyButton text={generatedPair.publicPem} messages={common} />
               </div>
               <textarea
+                dir="ltr"
                 readOnly
                 rows={4}
                 value={generatedPair.publicPem}
@@ -314,17 +341,18 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
             </div>
 
             {generatedPair.publicJwk && (
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
+              <div className="min-w-0">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-black text-ink uppercase">
-                    {t(locale, 'Matching Public JWK', '对应公钥 JWK')}
+                    {m.matchingPublicJwk}
                   </span>
                   <CopyButton
                     text={JSON.stringify(generatedPair.publicJwk, null, 2)}
-                    locale={locale}
+                    messages={common}
                   />
                 </div>
                 <textarea
+                  dir="ltr"
                   readOnly
                   rows={4}
                   value={JSON.stringify(generatedPair.publicJwk, null, 2)}
@@ -337,15 +365,16 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
       </section>
 
       {/* Header & Payload Editors */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="neo-panel flex flex-col bg-white lg:col-span-5">
-          <div className="flex items-center justify-between border-b-2 border-ink bg-tangerine px-4 py-2.5">
+      <section className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="neo-panel flex min-w-0 flex-col bg-white lg:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-tangerine px-3 py-2.5 sm:px-4">
             <span className="text-xs font-black tracking-wide text-ink uppercase">
-              <StableText locale={locale} en="Header JSON" zh="头部 Header JSON" />
+              {m.headerJson}
             </span>
-            <CopyButton text={headerText} locale={locale} />
+            <CopyButton text={headerText} messages={common} />
           </div>
           <textarea
+            dir="ltr"
             value={headerText}
             onChange={(e) => setHeaderText(e.target.value)}
             rows={8}
@@ -354,12 +383,12 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
           />
         </div>
 
-        <div className="neo-panel flex flex-col bg-white lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mint px-4 py-2.5">
+        <div className="neo-panel flex min-w-0 flex-col bg-white lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-mint px-3 py-2.5 sm:px-4">
             <span className="text-xs font-black tracking-wide text-ink uppercase">
-              <StableText locale={locale} en="Payload JSON" zh="载荷 Payload JSON" />
+              {m.payloadJson}
             </span>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div dir="ltr" className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => patchPayload({ iat: now() })}
@@ -408,6 +437,7 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
 
           <textarea
             data-testid="jwt-sign-payload-input"
+            dir="ltr"
             value={payloadText}
             onChange={(e) => setPayloadText(e.target.value)}
             rows={8}
@@ -418,25 +448,21 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
       </section>
 
       {/* Sign Action + Output */}
-      <section className="neo-panel bg-white p-5">
+      <section className="neo-panel min-w-0 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             data-testid="jwt-sign-submit"
             disabled={signing}
             onClick={() => void handleSign()}
-            className="neo-btn inline-flex h-11 cursor-pointer items-center gap-2 bg-mint px-6 text-sm font-black text-ink hover:bg-mint-hover"
+            className="neo-btn inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 bg-mint px-6 py-2 text-center text-sm leading-snug font-black text-ink hover:bg-mint-hover"
           >
-            <StableText
-              locale={locale}
-              en={signing ? 'Signing...' : 'Sign Compact JWS'}
-              zh={signing ? '正在签发...' : '签发 Compact JWS'}
-            />
+            {signing ? m.signing : m.signButton}
           </button>
 
           {signedToken && (
             <div className="flex flex-wrap items-center gap-2">
-              <CopyButton text={signedToken} locale={locale} size="md" />
+              <CopyButton text={signedToken} messages={common} size="md" />
               <button
                 type="button"
                 data-testid="jwt-sign-handoff-verify"
@@ -447,9 +473,9 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
                     isSymmetric ? secretEncoding : 'utf8',
                   )
                 }
-                className="neo-btn inline-flex h-10 cursor-pointer items-center gap-2 bg-sky px-4 text-xs font-extrabold text-ink sm:text-sm"
+                className="neo-btn inline-flex min-h-10 max-w-full cursor-pointer items-center justify-center gap-2 bg-sky px-4 py-1.5 text-center text-xs leading-snug font-extrabold text-ink sm:text-sm"
               >
-                <StableText locale={locale} en="Verify this token" zh="去验签此令牌" />
+                <span>{m.verifyThisToken}</span>
                 <ArrowRightIcon className="h-4 w-4 shrink-0" />
               </button>
             </div>
@@ -459,16 +485,56 @@ export function SignEncodeTab({ locale, prefill, onSendToVerify }: SignEncodeTab
         {error && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 border-2 border-ink bg-rose-soft p-3.5 font-mono text-xs font-bold text-ink"
+            className="mt-4 flex items-start gap-2.5 border-2 border-ink bg-rose-soft p-3.5 text-xs font-bold text-ink"
           >
             <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+            <span className="min-w-0 break-words">
+              {error.kind === 'payloadObject' ? (
+                <>
+                  {m.payloadObjectError}
+                  {error.detail && (
+                    <span dir="ltr" className="ms-1.5 font-mono">
+                      {error.detail}
+                    </span>
+                  )}
+                </>
+              ) : error.kind === 'headerNotObject' ? (
+                m.headerNotObjectError
+              ) : error.kind === 'headerJson' ? (
+                <>
+                  {m.headerJsonError}
+                  {error.detail && (
+                    <span dir="ltr" className="ms-1.5 font-mono">
+                      {error.detail}
+                    </span>
+                  )}
+                </>
+              ) : (
+                (() => {
+                  const resolved = resolveJwtErrorText(error, messages.errors, base64Errors);
+                  const prefix = error.kind === 'keyGen' ? m.keyGenError : m.signError;
+                  if (resolved.localized) {
+                    return `${prefix} ${resolved.localized}`;
+                  }
+                  return (
+                    <>
+                      {prefix}
+                      {resolved.rawDetail && (
+                        <span dir="ltr" className="ms-1.5 font-mono">
+                          {resolved.rawDetail}
+                        </span>
+                      )}
+                    </>
+                  );
+                })()
+              )}
+            </span>
           </div>
         )}
 
         {signedToken && (
           <div className="mt-4">
-            <CompactTokenView token={signedToken} locale={locale} />
+            <CompactTokenView token={signedToken} messages={messages.compact} />
           </div>
         )}
       </section>

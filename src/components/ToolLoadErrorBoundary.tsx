@@ -1,9 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import type { Locale } from '../i18n/locale';
+import type { ShellMessages } from '../i18n/messages/en';
 import { AlertIcon } from './Icons';
 
 interface ToolLoadErrorBoundaryProps {
-  locale: Locale;
+  messages: ShellMessages;
   isOnline: boolean;
   onRetry: () => void;
   onNavigateHome: () => void;
@@ -33,15 +33,18 @@ export class ToolLoadErrorBoundary extends Component<
       return this.props.children;
     }
 
-    const zh = this.props.locale === 'zh';
-    const { isOnline, onRetry, onNavigateHome } = this.props;
+    const { messages, isOnline, onRetry, onNavigateHome } = this.props;
+    const copy = messages.errorBoundary;
 
     return (
       <section role="alert" className="neo-hero-card mx-auto my-6 max-w-xl bg-white">
-        <div className="flex items-center justify-between border-b-2 border-ink bg-rose-soft px-5 py-2.5">
+        <div
+          dir="ltr"
+          className="flex items-center justify-between border-b-2 border-ink bg-rose-soft px-5 py-2.5"
+        >
           <span className="inline-flex items-center gap-2 font-mono text-xs font-black text-ink">
             <AlertIcon className="h-4 w-4 shrink-0" />
-            {zh ? '工具加载失败' : 'TOOL LOAD FAILED'}
+            {copy.badge}
           </span>
           <span lang="en" className="font-mono text-xs font-bold text-ink">
             {isOnline ? 'MODULE' : 'OFFLINE'}
@@ -49,22 +52,10 @@ export class ToolLoadErrorBoundary extends Component<
         </div>
         <div className="p-5 sm:p-6">
           <h1 className="text-xl font-black text-ink">
-            {isOnline
-              ? zh
-                ? '无法加载该工具模块'
-                : 'Could not load this tool module'
-              : zh
-                ? '当前处于离线状态'
-                : 'You are currently offline'}
+            {isOnline ? copy.onlineTitle : copy.offlineTitle}
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
-            {isOnline
-              ? zh
-                ? '可能是网络波动，或站点刚发布了新版本导致旧页面引用失效。可以重试加载，或刷新页面获取最新版本。'
-                : 'The request failed due to a network issue or a newly deployed version. Retry loading this tool, or reload the page to load the latest version.'
-              : zh
-                ? '该工具需要联网加载，请在恢复网络连接后点击重试。'
-                : 'This tool needs a network connection to load. Reconnect and try again.'}
+            {isOnline ? copy.onlineBody : copy.offlineBody}
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button
@@ -72,21 +63,21 @@ export class ToolLoadErrorBoundary extends Component<
               onClick={onRetry}
               className="neo-btn inline-flex h-10 cursor-pointer items-center bg-mint px-4 text-xs font-extrabold text-ink hover:bg-mint-hover"
             >
-              {zh ? '重试加载' : 'Retry'}
+              {copy.retry}
             </button>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="neo-btn inline-flex h-10 cursor-pointer items-center bg-white px-4 text-xs font-extrabold text-ink hover:bg-mist-panel"
             >
-              {zh ? '刷新页面' : 'Reload page'}
+              {copy.reload}
             </button>
             <button
               type="button"
               onClick={onNavigateHome}
               className="neo-btn inline-flex h-10 cursor-pointer items-center bg-mist-panel px-4 text-xs font-extrabold text-ink hover:bg-sky-soft"
             >
-              {zh ? '返回全部工具' : 'Back to All Tools'}
+              {copy.backToAll}
             </button>
           </div>
         </div>

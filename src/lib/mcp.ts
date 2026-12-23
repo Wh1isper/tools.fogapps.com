@@ -1,4 +1,4 @@
-import { identifier, object, str, type Obj } from './records';
+import { identifier, object, str, type Obj, type RecordDiagnostic } from './records';
 
 export interface McpCall {
   id: unknown;
@@ -10,6 +10,7 @@ export interface McpData {
   tools: Obj[];
   calls: McpCall[];
   diagnostics: string[];
+  diagnosticItems: RecordDiagnostic[];
 }
 
 export function inspectMcp(values: unknown[]): McpData {
@@ -17,6 +18,7 @@ export function inspectMcp(values: unknown[]): McpData {
   const requests: Obj[] = [];
   const responses: Obj[] = [];
   const diagnostics: string[] = [];
+  const diagnosticItems: RecordDiagnostic[] = [];
   const visit = (value: unknown) => {
     if (Array.isArray(value)) {
       value.forEach(visit);
@@ -70,8 +72,10 @@ export function inspectMcp(values: unknown[]): McpData {
             ? 'tool-error'
             : 'result';
     calls.push({ id: req.id, request: req, response, status });
-    if (id === undefined)
+    if (id === undefined) {
       diagnostics.push('Call request has a missing or invalid id; it cannot be paired.');
+      diagnosticItems.push({ code: 'missingCallId' });
+    }
   }
   for (const res of responses) {
     const id = identifier(res.id);
@@ -85,8 +89,10 @@ export function inspectMcp(values: unknown[]): McpData {
     if (!qs.length || qs.length > 1 || rs.length > 1) {
       calls.push({ id: res.id, response: res, status: qs.length ? 'ambiguous' : 'orphan' });
     }
-    if (id === undefined)
+    if (id === undefined) {
       diagnostics.push('Response has a missing or invalid id; it cannot be paired.');
+      diagnosticItems.push({ code: 'missingResponseId' });
+    }
   }
   for (const id of new Set([...reqBy.keys(), ...resBy.keys()])) {
     const qs = reqBy.get(id) ?? [];
@@ -95,11 +101,14 @@ export function inspectMcp(values: unknown[]): McpData {
       (qs.length > 1 || (resBy.get(id)?.length ?? 0) > 1)
     ) {
       diagnostics.push(`Duplicate id ${id}; records were not paired.`);
+      diagnosticItems.push({ code: 'duplicateId', id });
     }
   }
-  if (!tools.length && !calls.length && values.length)
+  if (!tools.length && !calls.length && values.length) {
     diagnostics.push('No tool definitions or call records found.');
-  return { tools, calls, diagnostics };
+    diagnosticItems.push({ code: 'noSupportedMcp' });
+  }
+  return { tools, calls, diagnostics, diagnosticItems };
 }
 export const callName = (call: McpCall): string =>
   str(object(call.request?.params)?.name) ?? '(unknown tool)';

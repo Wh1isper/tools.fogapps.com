@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Locale } from '../i18n/locale';
+import type { CommonMessages } from '../i18n/workbenches/core/types';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { CheckIcon, CopyIcon } from './Icons';
 
-interface CopyButtonProps {
+export interface CopyButtonProps {
   text: string;
-  locale: Locale;
-  enLabel?: string;
-  zhLabel?: string;
-  enCopiedLabel?: string;
-  zhCopiedLabel?: string;
+  messages: CommonMessages;
+  label?: string;
+  copiedLabel?: string;
   className?: string;
   size?: 'sm' | 'md';
   disabled?: boolean;
@@ -17,11 +15,9 @@ interface CopyButtonProps {
 
 export function CopyButton({
   text,
-  locale,
-  enLabel = 'Copy',
-  zhLabel = '复制',
-  enCopiedLabel = 'Copied',
-  zhCopiedLabel = '已复制',
+  messages,
+  label,
+  copiedLabel,
   className = '',
   size = 'sm',
   disabled = false,
@@ -50,18 +46,19 @@ export function CopyButton({
     }, 1800);
   }
 
-  const stateKey = `${locale}-${copied ? 'copied' : 'idle'}`;
+  const idleText = label ?? messages.copy;
+  const doneText = copiedLabel ?? messages.copied;
   const sizeClass =
     size === 'sm'
-      ? 'neo-btn-sm h-8 px-2.5 text-xs gap-1.5'
-      : 'neo-btn h-10 px-3.5 text-xs sm:text-sm gap-2';
+      ? 'neo-btn-sm min-h-8 px-2.5 py-1 text-xs gap-1.5'
+      : 'neo-btn min-h-10 px-3.5 py-1.5 text-xs sm:text-sm gap-2';
 
   return (
     <button
       type="button"
       onClick={handleCopy}
       disabled={disabled || !text}
-      className={`inline-flex cursor-pointer items-center justify-center font-bold text-ink ${sizeClass} ${
+      className={`inline-flex max-w-full cursor-pointer items-center justify-center font-bold text-ink ${sizeClass} ${
         copied ? 'bg-sky' : 'bg-white hover:bg-mist-panel'
       } ${className}`}
     >
@@ -70,43 +67,8 @@ export function CopyButton({
       ) : (
         <CopyIcon className="h-3.5 w-3.5 shrink-0" />
       )}
-      <span className="inline-grid place-items-center whitespace-nowrap">
-        <span
-          lang="en"
-          aria-hidden={stateKey !== 'en-idle'}
-          className={`col-start-1 row-start-1 ${
-            stateKey === 'en-idle' ? 'visible' : 'invisible pointer-events-none select-none'
-          }`}
-        >
-          {enLabel}
-        </span>
-        <span
-          lang="en"
-          aria-hidden={stateKey !== 'en-copied'}
-          className={`col-start-1 row-start-1 ${
-            stateKey === 'en-copied' ? 'visible' : 'invisible pointer-events-none select-none'
-          }`}
-        >
-          {enCopiedLabel}
-        </span>
-        <span
-          lang="zh-CN"
-          aria-hidden={stateKey !== 'zh-idle'}
-          className={`col-start-1 row-start-1 ${
-            stateKey === 'zh-idle' ? 'visible' : 'invisible pointer-events-none select-none'
-          }`}
-        >
-          {zhLabel}
-        </span>
-        <span
-          lang="zh-CN"
-          aria-hidden={stateKey !== 'zh-copied'}
-          className={`col-start-1 row-start-1 ${
-            stateKey === 'zh-copied' ? 'visible' : 'invisible pointer-events-none select-none'
-          }`}
-        >
-          {zhCopiedLabel}
-        </span>
+      <span className="text-center leading-tight sm:whitespace-nowrap">
+        {copied ? doneText : idleText}
       </span>
     </button>
   );

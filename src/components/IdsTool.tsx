@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import type { Locale } from '../i18n/locale';
 import { generateIds, inspectId } from '../lib/ids';
 import type { IdKind } from '../lib/ids';
+import type { ToolViewProps } from '../tools/views';
 import { CopyButton } from './CopyButton';
 import { PixelSelect } from './PixelControls';
 
@@ -14,16 +14,17 @@ const kindNames: Record<IdKind, string> = {
   nanoid: 'NanoID',
 };
 
-export default function IdsTool({ locale }: { locale: Locale }) {
-  const zh = locale === 'zh';
-  const t = (en: string, chinese: string) => (zh ? chinese : en);
+export default function IdsTool({ messages }: ToolViewProps) {
+  const m = messages.workbenches.ids;
+  const common = messages.workbenches.common;
   const [kind, setKind] = useState<IdKind>('uuid4');
   const [count, setCount] = useState('10');
   const [batch, setBatch] = useState('');
   const [batchKind, setBatchKind] = useState<IdKind | null>(null);
   const inspectRef = useRef<HTMLTextAreaElement>(null);
-  const [error, setError] = useState('');
+  const [hasError, setHasError] = useState(false);
   const [input, setInput] = useState('');
+
   const inspections = useMemo(
     () =>
       input
@@ -34,45 +35,35 @@ export default function IdsTool({ locale }: { locale: Locale }) {
         .map((value) => ({ value, ...inspectId(value) })),
     [input],
   );
+
   function generate() {
     try {
       if (!/^\d+$/.test(count)) throw new Error('count');
       setBatch(generateIds(kind, Number(count)).join('\n'));
       setBatchKind(kind);
-      setError('');
+      setHasError(false);
     } catch {
-      setError(
-        t(
-          'Enter a whole number from 1 to 1000. Secure randomness must be available in this browser.',
-          '请输入 1 到 1000 的整数，并确保浏览器支持安全随机数。',
-        ),
-      );
+      setHasError(true);
     }
   }
+
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
-          {t('ID generator & inspector', '标识符生成与检查')}
-        </h1>
-        <p className="mt-2 text-sm text-ink-muted">
-          {t(
-            'Secure generation and inspection happen in your browser; inputs are not saved.',
-            '使用浏览器安全随机数在本地生成和检查，输入不会保存。',
-          )}
-        </p>
+        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">{m.title}</h1>
+        <p className="mt-2 text-sm text-ink-muted">{m.subtitle}</p>
       </header>
       <section
         className="neo-panel space-y-4 bg-mist-panel p-4 sm:p-6"
         aria-labelledby="id-generate"
       >
         <h2 id="id-generate" className="text-xl font-black">
-          {t('Generate a batch', '批量生成')}
+          {m.generateTitle}
         </h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="min-w-0 space-y-1 font-bold">
             <label htmlFor="ids-format" className="block">
-              {t('Format', '格式')}
+              {m.formatLabel}
             </label>
             <PixelSelect
               id="ids-format"
@@ -88,8 +79,9 @@ export default function IdsTool({ locale }: { locale: Locale }) {
             />
           </div>
           <label className="block space-y-1 font-bold">
-            {t('Count (1–1000)', '数量（1–1000）')}
+            {m.countLabel}
             <input
+              dir="ltr"
               className={inputClass}
               type="number"
               min="1"
@@ -100,26 +92,12 @@ export default function IdsTool({ locale }: { locale: Locale }) {
             />
           </label>
         </div>
-        <p className="text-sm text-ink-muted">
-          {t(
-            'UUID v7 and ULID contain a creation timestamp. NanoID uses its standard 21-character alphabet.',
-            'UUID v7 和 ULID 包含创建时间戳。NanoID 使用标准的 21 字符格式。',
-          )}
-        </p>
+        <p className="text-sm text-ink-muted">{m.formatHint}</p>
         <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className={`${buttonClass} !bg-mint`}
-            onClick={generate}
-          >
-            {t('Generate', '生成')}
+          <button type="button" className={`${buttonClass} !bg-mint`} onClick={generate}>
+            {m.generateButton}
           </button>
-          <CopyButton
-            text={batch}
-            locale={locale}
-            enLabel="Copy batch"
-            zhLabel="复制全部"
-          />
+          <CopyButton text={batch} messages={common} label={m.copyBatchButton} />
           <button
             type="button"
             className={buttonClass}
@@ -129,7 +107,7 @@ export default function IdsTool({ locale }: { locale: Locale }) {
               inspectRef.current?.focus();
             }}
           >
-            {t('Inspect generated IDs', '检查生成的标识符')}
+            {m.inspectGeneratedButton}
           </button>
           <button
             type="button"
@@ -137,28 +115,26 @@ export default function IdsTool({ locale }: { locale: Locale }) {
             onClick={() => {
               setBatch('');
               setBatchKind(null);
-              setError('');
+              setHasError(false);
             }}
           >
-            {t('Clear', '清空')}
+            {common.clear}
           </button>
         </div>
-        {error && (
+        {hasError && (
           <p role="alert" className="font-semibold text-red-700">
-            {error}
+            {m.generateError}
           </p>
         )}
         <label className="block space-y-1 font-bold">
-          {t('Generated IDs', '生成结果')}
+          {m.generatedLabel}
           {batchKind && ` — ${kindNames[batchKind]}`}
           <textarea
+            dir="ltr"
             className={`${inputClass} min-h-48 resize-y`}
             readOnly
             value={batch}
-            placeholder={t(
-              'Your IDs will appear here',
-              '生成的标识符显示在这里',
-            )}
+            placeholder={m.generatedPlaceholder}
           />
         </label>
       </section>
@@ -167,18 +143,14 @@ export default function IdsTool({ locale }: { locale: Locale }) {
         aria-labelledby="id-inspect"
       >
         <h2 id="id-inspect" className="text-xl font-black">
-          {t('Inspect identifiers', '检查标识符')}
+          {m.inspectTitle}
         </h2>
-        <p className="text-sm text-ink-muted">
-          {t(
-            'One ID per line; the first 100 are inspected. Syntax cannot prove where an ID came from or whether it is unique. A NanoID-shaped string is only a possible match.',
-            '每行输入一个标识符；最多检查前 100 行。格式无法证明来源或唯一性。符合 NanoID 格式只表示可能匹配。',
-          )}
-        </p>
+        <p className="text-sm text-ink-muted">{m.inspectHint}</p>
         <label className="block space-y-1 font-bold">
-          {t('Identifiers', '标识符')}
+          {m.identifiersLabel}
           <textarea
             ref={inspectRef}
+            dir="ltr"
             className={`${inputClass} min-h-32 resize-y`}
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -195,39 +167,33 @@ export default function IdsTool({ locale }: { locale: Locale }) {
               )
             }
           >
-            {t('Sample', '示例')}
+            {common.sample}
           </button>
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => setInput('')}
-          >
-            {t('Clear', '清空')}
+          <button type="button" className={buttonClass} onClick={() => setInput('')}>
+            {common.clear}
           </button>
         </div>
         <div aria-live="polite" className="space-y-2">
           {inspections.map((item, i) => (
-            <div
-              key={`${i}-${item.value}`}
-              className="border-2 border-ink bg-white p-3"
-            >
-              <p className="break-all font-mono text-sm">{item.value}</p>
+            <div key={`${i}-${item.value}`} className="border-2 border-ink bg-white p-3">
+              <p dir="ltr" className="break-all font-mono text-sm">
+                {item.value}
+              </p>
               <p className="mt-1 font-bold">
                 {item.kind === 'uuid'
                   ? `UUID v${item.version}`
                   : item.kind === 'ulid'
                     ? 'ULID'
                     : item.kind === 'possible-nanoid'
-                      ? t(
-                          'Possible NanoID (21 characters)',
-                          '可能是 NanoID（21 字符）',
-                        )
-                      : t('Unknown or invalid format', '未知或无效格式')}
+                      ? m.possibleNanoid
+                      : m.unknownFormat}
               </p>
               {item.timestamp && (
                 <p className="break-all text-sm">
-                  {t('Embedded timestamp (UTC)', '内嵌时间戳（UTC）')}:{' '}
-                  <span className="font-mono">{item.timestamp}</span>
+                  {m.embeddedTimestamp}:{' '}
+                  <span dir="ltr" className="font-mono">
+                    {item.timestamp}
+                  </span>
                 </p>
               )}
             </div>

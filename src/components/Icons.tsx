@@ -337,3 +337,25 @@ export function PixelCheckIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+/** 12x12 crisp pixel globe icon for the language switcher (no flags) */
+export function PixelGlobeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" {...props}>
+      <rect x="3" y="1" width="6" height="1" fill="currentColor" />
+      <rect x="2" y="2" width="1" height="1" fill="currentColor" />
+      <rect x="9" y="2" width="1" height="1" fill="currentColor" />
+      <rect x="1" y="3" width="1" height="6" fill="currentColor" />
+      <rect x="10" y="3" width="1" height="6" fill="currentColor" />
+      <rect x="2" y="9" width="1" height="1" fill="currentColor" />
+      <rect x="9" y="9" width="1" height="1" fill="currentColor" />
+      <rect x="3" y="10" width="6" height="1" fill="currentColor" />
+      <rect x="2" y="4" width="8" height="1" fill="currentColor" />
+      <rect x="2" y="7" width="8" height="1" fill="currentColor" />
+      <rect x="5" y="2" width="2" height="1" fill="currentColor" />
+      <rect x="4" y="3" width="1" height="6" fill="currentColor" />
+      <rect x="7" y="3" width="1" height="6" fill="currentColor" />
+      <rect x="5" y="9" width="2" height="1" fill="currentColor" />
+    </svg>
+  );
+}

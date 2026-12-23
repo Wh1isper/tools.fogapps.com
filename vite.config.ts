@@ -5,11 +5,15 @@ import zlib from 'node:zlib';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { build as viteBuild, defineConfig, type Plugin } from 'vite';
+import { SUPPORTED_LOCALES, isNonEnglishLocaleId, type LocaleId } from './src/i18n/locale';
 import type { OfflineAssetEntry, SwConfig } from './src/pwa/types';
 import {
+  OFFLINE_SHELL_URL,
   generateRobotsTxt,
   generateSitemapXml,
-  getPublicPaths,
+  getPublicRoutes,
+  renderNotFoundHtml,
+  renderOfflineShellHtml,
   renderRouteHtml,
 } from './src/seo/site';
 
@@ -45,21 +49,45 @@ function gzipSize(content: Buffer | string): number {
 function seoAndPwaBuildPlugin(): Plugin {
   let rootDir = process.cwd();
   let outDir = 'dist';
+  let isBuild = false;
+  const localeChunks = new Map<LocaleId, string>();
 
   return {
     name: 'fogapps-tools-seo-and-pwa',
     configResolved(config) {
       rootDir = config.root;
       outDir = path.resolve(config.root, config.build.outDir);
+      isBuild = config.command === 'build';
+    },
+    generateBundle(_options, bundle) {
+      localeChunks.clear();
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk' || !output.facadeModuleId) continue;
+        const normalizedId = output.facadeModuleId.split(path.sep).join('/');
+        const match = normalizedId.match(/\/src\/i18n\/messages\/([a-z-]+)\.ts$/);
+        if (match && isNonEnglishLocaleId(match[1])) {
+          localeChunks.set(match[1], `/${output.fileName}`);
+        }
+      }
     },
     async closeBundle() {
+      if (!isBuild) {
+        return;
+      }
       const indexPath = path.join(outDir, 'index.html');
       if (!fs.existsSync(indexPath)) {
         return;
       }
 
+      const expectedNonEnCount = SUPPORTED_LOCALES.length - 1;
+      if (localeChunks.size !== expectedNonEnCount) {
+        throw new Error(
+          `Expected ${expectedNonEnCount} lazy locale chunks in dist/assets, found ${localeChunks.size}. Ensure ALL_MESSAGES is not imported from client runtime code.`,
+        );
+      }
+
       const templateHtml = fs.readFileSync(indexPath, 'utf8');
-      const publicPaths = getPublicPaths();
+      const publicRoutes = getPublicRoutes();
       const entryAssets = extractEntryAssets(templateHtml);
       if (entryAssets.length === 0) {
         throw new Error('Could not extract built /assets/* entry URLs from dist/index.html');
@@ -72,12 +100,16 @@ function seoAndPwaBuildPlugin(): Plugin {
         ...listFilesRecursive(path.join(outDir, 'icons'), outDir),
       ].filter((url) => fs.existsSync(path.join(outDir, url.slice(1))));
 
-      // Deterministic content-addressed build version across HTML, assets, static icons/manifest, and SW logic.
+      // Deterministic content-addressed build version across HTML routes, neutral offline shell,
+      // all built assets (including lazy locale chunks & worker), static icons/manifest, and SW code.
       const hasher = crypto.createHash('sha256');
-      for (const routePath of publicPaths) {
-        hasher.update(`route:${routePath}\n`);
-        hasher.update(renderRouteHtml(templateHtml, routePath));
+      for (const route of publicRoutes) {
+        const preloadChunk = route.locale === 'en' ? undefined : localeChunks.get(route.locale);
+        hasher.update(`route:${route.path}\n`);
+        hasher.update(renderRouteHtml(templateHtml, route.locale, route.toolId, { preloadChunk }));
       }
+      hasher.update(`shell:${OFFLINE_SHELL_URL}\n`);
+      hasher.update(renderOfflineShellHtml(templateHtml));
       for (const url of [...assetUrls, ...staticUrls]) {
         hasher.update(`file:${url}\n`);
         hasher.update(fs.readFileSync(path.join(outDir, url.slice(1))));
@@ -91,27 +123,37 @@ function seoAndPwaBuildPlugin(): Plugin {
       }
       const buildVersion = hasher.digest('hex').slice(0, 16);
 
-      const manifestEntries: OfflineAssetEntry[] = [];
-
-      for (const routePath of publicPaths) {
-        const html = renderRouteHtml(templateHtml, routePath, buildVersion);
-        const filename = routePath === '/' ? 'index.html' : `${routePath.slice(1)}.html`;
-        fs.writeFileSync(path.join(outDir, filename), html, 'utf8');
-        manifestEntries.push({
-          url: routePath,
-          bytes: gzipSize(html),
-          kind: 'html',
+      // Write all 208 canonical localized HTML pages (16 locales x [hub + 12 tools]).
+      for (const route of publicRoutes) {
+        const preloadChunk = route.locale === 'en' ? undefined : localeChunks.get(route.locale);
+        const html = renderRouteHtml(templateHtml, route.locale, route.toolId, {
+          buildVersion,
+          preloadChunk,
         });
+        const targetPath = path.join(outDir, route.file);
+        fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+        fs.writeFileSync(targetPath, html, 'utf8');
       }
 
+      const offlineShellHtml = renderOfflineShellHtml(templateHtml, buildVersion);
+      fs.writeFileSync(path.join(outDir, 'offline-shell.html'), offlineShellHtml, 'utf8');
       fs.writeFileSync(
         path.join(outDir, '404.html'),
-        renderRouteHtml(templateHtml, '/404', buildVersion),
+        renderNotFoundHtml(templateHtml, buildVersion),
         'utf8',
       );
       fs.writeFileSync(path.join(outDir, 'sitemap.xml'), generateSitemapXml(), 'utf8');
       fs.writeFileSync(path.join(outDir, 'robots.txt'), generateRobotsTxt(), 'utf8');
 
+      // Closed offline manifest: 1 neutral versioned shell + all dist/assets/* (tools, worker,
+      // 15 locale chunks) + static icons/manifest. Never includes 404.html.
+      const manifestEntries: OfflineAssetEntry[] = [
+        {
+          url: OFFLINE_SHELL_URL,
+          bytes: gzipSize(offlineShellHtml),
+          kind: 'html',
+        },
+      ];
       for (const url of assetUrls) {
         const bytes = gzipSize(fs.readFileSync(path.join(outDir, url.slice(1))));
         manifestEntries.push({ url, bytes, kind: 'asset' });
@@ -124,8 +166,9 @@ function seoAndPwaBuildPlugin(): Plugin {
       const swConfig: SwConfig = {
         version: buildVersion,
         cachePrefix: 'fogapps-offline-',
+        shellUrl: OFFLINE_SHELL_URL,
         entryAssets,
-        routes: publicPaths,
+        routes: publicRoutes.map((route) => route.path),
         assets: manifestEntries,
       };
 
@@ -168,14 +211,29 @@ function seoAndPwaBuildPlugin(): Plugin {
           return;
         }
 
-        // Serve exact existing static files (e.g., /sitemap.xml, /robots.txt, /sw.js, /assets/*)
+        // Mirror Cloudflare auto-trailing-slash: strip `.html` extension with 307 redirect
+        // (e.g. /offline-shell.html -> 307 /offline-shell, /base64.html -> 307 /base64).
+        if (pathname.endsWith('.html') && pathname !== '/404.html') {
+          const exactHtmlFile = path.join(outDir, pathname.slice(1));
+          if (fs.existsSync(exactHtmlFile) && fs.statSync(exactHtmlFile).isFile()) {
+            const cleanPath =
+              pathname === '/index.html' ? '/' : pathname.slice(0, -'.html'.length);
+            res.statusCode = 307;
+            res.setHeader('Location', cleanPath + url.search);
+            res.end();
+            return;
+          }
+        }
+
+        // Serve exact existing non-HTML static files (e.g., /sitemap.xml, /robots.txt, /sw.js, /assets/*)
         const exactFile = path.join(outDir, pathname.slice(1));
         if (fs.existsSync(exactFile) && fs.statSync(exactFile).isFile()) {
           next();
           return;
         }
 
-        // Mirror Cloudflare auto-trailing-slash: /base64 -> base64.html, /base64/ -> 307 /base64
+        // Mirror Cloudflare auto-trailing-slash:
+        // /offline-shell -> offline-shell.html, /base64 -> base64.html, /ja -> ja.html, /ja/base64 -> ja/base64.html, trailing slash -> 307
         const normalized = pathname.replace(/\/+$/, '');
         const candidateHtml = path.join(outDir, `${normalized.slice(1)}.html`);
         if (fs.existsSync(candidateHtml) && fs.statSync(candidateHtml).isFile()) {

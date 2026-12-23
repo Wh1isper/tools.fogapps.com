@@ -1,7 +1,87 @@
 import { parser } from '@lezer/python';
 
 type Obj = Record<string, unknown>;
-export type Conversion = { output: string; warnings: string[] };
+export type SchemaErrorCode =
+  | 'expectedObject'
+  | 'onlyScalarOrArrayDefaults'
+  | 'invalidJsonSchema'
+  | 'unsupportedReference'
+  | 'referenceNotFound'
+  | 'nestedConstraint'
+  | 'unsupportedKeyword'
+  | 'keywordNotSupportedForType'
+  | 'unsupportedRefSibling'
+  | 'anyOfMinTwo'
+  | 'combiningTypeAndAnyOf'
+  | 'unionBranchConstraints'
+  | 'typeArrayConstraints'
+  | 'invalidTypeArray'
+  | 'arrayNeedsItems'
+  | 'unsupportedOrMissingType'
+  | 'cyclicReferences'
+  | 'referenceMustTargetObject'
+  | 'schemaValuedAdditionalProperties'
+  | 'modelLevelUnsupported'
+  | 'mustBeString'
+  | 'invalidRequired'
+  | 'requiresNumeric'
+  | 'requiresStringType'
+  | 'mustBeNonnegativeInt'
+  | 'appliesOnlyToArrays'
+  | 'multilineTripleQuoted'
+  | 'unsupportedPythonLiteral'
+  | 'pythonSyntaxError'
+  | 'unsupportedImport'
+  | 'unsupportedTopLevel'
+  | 'onlyDirectBaseModel'
+  | 'docstringMustBeString'
+  | 'duplicateModelConfig'
+  | 'invalidConfigDictArg'
+  | 'unsupportedConfigDictArg'
+  | 'unsupportedClassStatement'
+  | 'noBaseModelFound'
+  | 'unsupportedTypeAnnotation'
+  | 'cyclicModels'
+  | 'unsupportedField'
+  | 'unsupportedAssignment'
+  | 'fieldKeywordArgsOnly'
+  | 'fieldAliasMustBeString'
+  | 'duplicateFieldDefault'
+  | 'fieldRequiresStringOrList'
+  | 'fieldPatternRequiresString'
+  | 'unsupportedFieldArg'
+  | 'duplicateAlias';
+
+export class SchemaError extends Error {
+  readonly code: SchemaErrorCode;
+  readonly params?: Record<string, string | number>;
+
+  constructor(
+    code: SchemaErrorCode,
+    message: string,
+    params?: Record<string, string | number>,
+  ) {
+    super(message);
+    this.name = 'SchemaError';
+    this.code = code;
+    this.params = params;
+  }
+}
+
+export type SchemaWarningItem =
+  | { code: 'pydanticCoerce' }
+  | { code: 'pydanticRuntime' }
+  | { code: 'docstringWhitespace'; target: string }
+  | { code: 'optionalWithoutDefault'; target: string }
+  | { code: 'requiredDefault'; target: string }
+  | { code: 'unusedDefinition'; target: string }
+  | { code: 'ignoresExtra'; target: string }
+  | { code: 'unreferencedModel'; target: string };
+export type Conversion = {
+  output: string;
+  warnings: string[];
+  warningItems: SchemaWarningItem[];
+};
 const keywords = new Set(
   'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(
     ' ',
@@ -9,7 +89,9 @@ const keywords = new Set(
 );
 const obj = (v: unknown, where: string): Obj => {
   if (!v || typeof v !== 'object' || Array.isArray(v))
-    throw new Error(`${where}: expected an object.`);
+    throw new SchemaError('expectedObject', `${where}: expected an object.`, {
+      target: where,
+    });
   return v as Obj;
 };
 const reservedFields = new Set([
@@ -42,7 +124,10 @@ const literal = (v: unknown): string => {
   if (typeof v === 'string') return JSON.stringify(v);
   if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   if (Array.isArray(v)) return `[${v.map(literal).join(', ')}]`;
-  throw new Error('Only JSON scalar or array defaults are supported.');
+  throw new SchemaError(
+    'onlyScalarOrArrayDefaults',
+    'Only JSON scalar or array defaults are supported.',
+  );
 };
 const fieldKeys: Record<string, string> = {
   minimum: 'ge',
@@ -90,13 +175,18 @@ export function schemaToPython(input: string): Conversion {
   try {
     root = obj(JSON.parse(input), 'Root');
   } catch (e) {
-    throw new Error(
-      `Invalid JSON Schema: ${e instanceof Error ? e.message : String(e)}`,
+    if (e instanceof SchemaError) throw e;
+    const detail = e instanceof Error ? e.message : String(e);
+    throw new SchemaError(
+      'invalidJsonSchema',
+      `Invalid JSON Schema: ${detail}`,
+      { detail },
     );
   }
   const warnings: string[] = [
     'Pydantic may coerce input types, use a different regex engine, and output a different JSON Schema. Review validation behavior and defaults before use.',
   ];
+  const warningItems: SchemaWarningItem[] = [{ code: 'pydanticCoerce' }];
   const defs: string[] = [];
   const names = new Set<string>(['BaseModel', 'Field', 'ConfigDict']);
   const active = new Set<Obj>();
@@ -118,15 +208,20 @@ export function schemaToPython(input: string): Conversion {
       typeof ref !== 'string' ||
       !/^#\/(\$defs|definitions)\/[^/]+$/.test(ref)
     )
-      throw new Error(
+      throw new SchemaError(
+        'unsupportedReference',
         `Unsupported reference ${String(ref)}: only local #/$defs/name or #/definitions/name references are supported.`,
+        { ref: String(ref) },
       );
     const parts = ref
       .slice(2)
       .split('/')
       .map((x) => x.replace(/~1/g, '/').replace(/~0/g, '~'));
     const table = obj(root[parts[0]], parts[0]);
-    if (!(parts[1] in table)) throw new Error(`Reference not found: ${ref}`);
+    if (!(parts[1] in table))
+      throw new SchemaError('referenceNotFound', `Reference not found: ${ref}`, {
+        ref,
+      });
     return obj(table[parts[1]], ref);
   };
   const typeOf = (s: Obj, hint: string, fieldLevel = false): string => {
@@ -135,14 +230,18 @@ export function schemaToPython(input: string): Conversion {
         (key) => key === 'default' || key in fieldKeys,
       );
       if (nested)
-        throw new Error(
+        throw new SchemaError(
+          'nestedConstraint',
           `${hint}: nested ${nested} cannot be represented; move the constraint to a model field or convert manually.`,
+          { target: hint, keyword: nested },
         );
     }
     for (const k of Object.keys(s))
       if (!schemaKeys.has(k))
-        throw new Error(
+        throw new SchemaError(
+          'unsupportedKeyword',
           `${hint}: unsupported keyword ${k}; remove it or convert manually.`,
+          { target: hint, keyword: k },
         );
     const allowedForType = new Set([
       'type',
@@ -163,8 +262,10 @@ export function schemaToPython(input: string): Conversion {
     if ('$ref' in s) allowedForType.add('$ref');
     for (const k of Object.keys(s))
       if (!allowedForType.has(k))
-        throw new Error(
+        throw new SchemaError(
+          'keywordNotSupportedForType',
           `${hint}: keyword ${k} is not supported for this type.`,
+          { target: hint, keyword: k },
         );
     if ('$ref' in s) {
       if (
@@ -172,20 +273,34 @@ export function schemaToPython(input: string): Conversion {
           (key) => !['$ref', 'title', 'description', 'default'].includes(key),
         )
       )
-        throw new Error(`${hint}: unsupported $ref sibling; convert manually.`);
+        throw new SchemaError(
+          'unsupportedRefSibling',
+          `${hint}: unsupported $ref sibling; convert manually.`,
+          { target: hint },
+        );
       return model(resolve(s.$ref), hint);
     }
     if ('anyOf' in s) {
       if (!Array.isArray(s.anyOf) || s.anyOf.length < 2)
-        throw new Error(`${hint}: anyOf needs at least two alternatives.`);
+        throw new SchemaError(
+          'anyOfMinTwo',
+          `${hint}: anyOf needs at least two alternatives.`,
+          { target: hint },
+        );
       if ('type' in s)
-        throw new Error(`${hint}: combining type and anyOf is unsupported.`);
+        throw new SchemaError(
+          'combiningTypeAndAnyOf',
+          `${hint}: combining type and anyOf is unsupported.`,
+          { target: hint },
+        );
       return s.anyOf
         .map((x, i) => {
           const branch = obj(x, `${hint}.anyOf[${i}]`);
           if (Object.keys(branch).some((k) => k !== 'type' && k !== '$ref'))
-            throw new Error(
+            throw new SchemaError(
+              'unionBranchConstraints',
               `${hint}: constraints within union alternatives are not supported.`,
+              { target: hint },
             );
           return typeOf(branch, hint);
         })
@@ -193,11 +308,15 @@ export function schemaToPython(input: string): Conversion {
     }
     if (Array.isArray(s.type)) {
       if (Object.keys(s).some((k) => k !== 'type' && k !== 'default'))
-        throw new Error(
+        throw new SchemaError(
+          'typeArrayConstraints',
           `${hint}: constraints on type arrays are not supported; use anyOf.`,
+          { target: hint },
         );
       if (s.type.length < 2 || s.type.some((x) => typeof x !== 'string'))
-        throw new Error(`${hint}: invalid type array.`);
+        throw new SchemaError('invalidTypeArray', `${hint}: invalid type array.`, {
+          target: hint,
+        });
       return s.type.map((t) => typeOf({ type: t }, hint)).join(' | ');
     }
     switch (s.type) {
@@ -212,32 +331,53 @@ export function schemaToPython(input: string): Conversion {
       case 'null':
         return 'None';
       case 'array':
-        if (!s.items) throw new Error(`${hint}: arrays need an items schema.`);
+        if (!s.items)
+          throw new SchemaError(
+            'arrayNeedsItems',
+            `${hint}: arrays need an items schema.`,
+            { target: hint },
+          );
         return `list[${typeOf(obj(s.items, `${hint}.items`), hint + 'Item')}]`;
       case 'object':
         return model(s, hint);
       default:
-        throw new Error(
+        throw new SchemaError(
+          'unsupportedOrMissingType',
           `${hint}: unsupported or missing type; specify a supported type.`,
+          { target: hint },
         );
     }
   };
   const model = (s: Obj, hint: string): string => {
     if (active.has(s))
-      throw new Error(`${hint}: cyclic references are not supported.`);
+      throw new SchemaError(
+        'cyclicReferences',
+        `${hint}: cyclic references are not supported.`,
+        { target: hint },
+      );
     const prev = done.get(s);
     if (prev) return prev;
     if (s.type !== 'object')
-      throw new Error(`${hint}: references must target object models.`);
+      throw new SchemaError(
+        'referenceMustTargetObject',
+        `${hint}: references must target object models.`,
+        { target: hint },
+      );
     for (const k of Object.keys(s))
       if (!schemaKeys.has(k))
-        throw new Error(`${hint}: unsupported keyword ${k}.`);
+        throw new SchemaError(
+          'unsupportedKeyword',
+          `${hint}: unsupported keyword ${k}.`,
+          { target: hint, keyword: k },
+        );
     if (
       s.additionalProperties !== undefined &&
       typeof s.additionalProperties !== 'boolean'
     )
-      throw new Error(
+      throw new SchemaError(
+        'schemaValuedAdditionalProperties',
         `${hint}: schema-valued additionalProperties is not supported.`,
+        { target: hint },
       );
     for (const k of Object.keys(s))
       if (
@@ -253,20 +393,27 @@ export function schemaToPython(input: string): Conversion {
           'description',
         ].includes(k)
       )
-        throw new Error(
+        throw new SchemaError(
+          'modelLevelUnsupported',
           `${hint}: model-level ${k} is not supported; remove it or convert manually.`,
+          { target: hint, keyword: k },
         );
     for (const key of ['title', 'description']) {
       if (key in s && typeof s[key] !== 'string')
-        throw new Error(`${hint}: ${key} must be a string.`);
+        throw new SchemaError('mustBeString', `${hint}: ${key} must be a string.`, {
+          target: hint,
+          keyword: key,
+        });
     }
     if (
       typeof s.description === 'string' &&
       (s.description !== s.description.trim() || /[\r\n]/.test(s.description))
-    )
+    ) {
       warnings.push(
         `${hint}: Pydantic normalizes whitespace in model docstrings; description whitespace may change.`,
       );
+      warningItems.push({ code: 'docstringWhitespace', target: hint });
+    }
     const props = obj(s.properties ?? {}, `${hint}.properties`);
     const required = s.required ?? [];
     if (
@@ -274,8 +421,10 @@ export function schemaToPython(input: string): Conversion {
       required.some((x) => typeof x !== 'string' || !(x in props)) ||
       new Set(required).size !== required.length
     )
-      throw new Error(
+      throw new SchemaError(
+        'invalidRequired',
         `${hint}: required must list distinct declared properties.`,
+        { target: hint },
       );
     const name = unique(hint);
     active.add(s);
@@ -303,11 +452,13 @@ export function schemaToPython(input: string): Conversion {
           warnings.push(
             `${hint}.${key}: optional without a default becomes default=None; omission and null are not equivalent.`,
           );
+          warningItems.push({ code: 'optionalWithoutDefault', target: `${hint}.${key}` });
         }
       } else if ('default' in p) {
         warnings.push(
           `${hint}.${key}: required schema default is an annotation only; it is not emitted as a Pydantic default.`,
         );
+        warningItems.push({ code: 'requiredDefault', target: `${hint}.${key}` });
       }
       if (id !== key) args.push(`alias=${literal(key)}`);
       for (const [k, mapped] of Object.entries(fieldKeys))
@@ -323,28 +474,44 @@ export function schemaToPython(input: string): Conversion {
             (!['integer', 'number'].includes(String(p.type)) ||
               typeof p[k] !== 'number')
           )
-            throw new Error(
+            throw new SchemaError(
+              'requiresNumeric',
               `${hint}.${key}: ${k} requires a numeric type and value.`,
+              { target: `${hint}.${key}`, keyword: k },
             );
           if (
             ['minLength', 'maxLength', 'pattern'].includes(k) &&
             p.type !== 'string'
           )
-            throw new Error(`${hint}.${key}: ${k} requires a string type.`);
+            throw new SchemaError(
+              'requiresStringType',
+              `${hint}.${key}: ${k} requires a string type.`,
+              { target: `${hint}.${key}`, keyword: k },
+            );
           if (
             ['minLength', 'maxLength', 'minItems', 'maxItems'].includes(k) &&
             (!Number.isInteger(p[k]) || (p[k] as number) < 0)
           )
-            throw new Error(
+            throw new SchemaError(
+              'mustBeNonnegativeInt',
               `${hint}.${key}: ${k} must be a nonnegative integer.`,
+              { target: `${hint}.${key}`, keyword: k },
             );
           if (
             ['pattern', 'title', 'description'].includes(k) &&
             typeof p[k] !== 'string'
           )
-            throw new Error(`${hint}.${key}: ${k} must be a string.`);
+            throw new SchemaError(
+              'mustBeString',
+              `${hint}.${key}: ${k} must be a string.`,
+              { target: `${hint}.${key}`, keyword: k },
+            );
           if ((k === 'minItems' || k === 'maxItems') && p.type !== 'array')
-            throw new Error(`${hint}.${key}: ${k} applies only to arrays.`);
+            throw new SchemaError(
+              'appliesOnlyToArrays',
+              `${hint}.${key}: ${k} applies only to arrays.`,
+              { target: `${hint}.${key}`, keyword: k },
+            );
           args.push(`${mapped}=${literal(p[k])}`);
         }
       fields.push(
@@ -366,13 +533,16 @@ export function schemaToPython(input: string): Conversion {
       for (const [key, value] of Object.entries(
         obj(root[container], container),
       ))
-        if (!done.has(obj(value, `${container}.${key}`)))
+        if (!done.has(obj(value, `${container}.${key}`))) {
           warnings.push(
             `${container}.${key}: unused definition was not emitted.`,
           );
+          warningItems.push({ code: 'unusedDefinition', target: `${container}.${key}` });
+        }
   return {
     output: `from pydantic import BaseModel, ConfigDict, Field\n\n\n${defs.join('\n\n\n')}\n`,
     warnings,
+    warningItems,
   };
 }
 
@@ -407,7 +577,8 @@ function parseLiteral(s: string): unknown {
   ) {
     const text = s.slice(3, -3);
     if (text.includes('\\') || text.includes('\n') || text.includes('\r'))
-      throw new Error(
+      throw new SchemaError(
+        'multilineTripleQuoted',
         'Multiline or escaped triple-quoted strings are not supported; use a simple quoted string.',
       );
     return text;
@@ -429,20 +600,24 @@ function parseLiteral(s: string): unknown {
     const body = s.slice(1, -1).trim();
     return body ? splitTop(body, ',').map(parseLiteral) : [];
   }
-  throw new Error(
+  throw new SchemaError(
+    'unsupportedPythonLiteral',
     `Unsupported Python literal: ${s}; use a static JSON-like literal.`,
+    { literal: s },
   );
 }
 
 export function pythonToSchema(input: string): Conversion {
   const tree = parser.parse(input);
   if (tree.toString().includes('⚠'))
-    throw new Error(
+    throw new SchemaError(
+      'pythonSyntaxError',
       'Python syntax error; fix the highlighted source before conversion.',
     );
   const warnings = [
     'Pydantic runtime coercion, validators and serializer behavior are not represented by JSON Schema.',
   ];
+  const warningItems: SchemaWarningItem[] = [{ code: 'pydanticRuntime' }];
   const classes = new Map<
     string,
     { fields: string[]; extra: boolean; title?: string; description?: string }
@@ -469,12 +644,16 @@ export function pythonToSchema(input: string): Conversion {
               ].includes(x.trim()),
           )
       )
-        throw new Error(`Unsupported import: ${text}`);
+        throw new SchemaError('unsupportedImport', `Unsupported import: ${text}`, {
+          statement: text,
+        });
       continue;
     }
     if (node.name !== 'ClassDefinition')
-      throw new Error(
+      throw new SchemaError(
+        'unsupportedTopLevel',
         `Unsupported top-level Python: ${text.slice(0, 80)}. Only imports and BaseModel classes are supported.`,
+        { snippet: text.slice(0, 80) },
       );
     const nameNode = node.getChild('VariableName');
     const args = node.getChild('ArgList');
@@ -487,7 +666,8 @@ export function pythonToSchema(input: string): Conversion {
       !body ||
       classes.has(name)
     )
-      throw new Error(
+      throw new SchemaError(
+        'onlyDirectBaseModel',
         'Only uniquely named direct BaseModel subclasses are supported.',
       );
     const fields: string[] = [];
@@ -502,7 +682,11 @@ export function pythonToSchema(input: string): Conversion {
       if (!seenStatement && child.name === 'ExpressionStatement') {
         const value = parseLiteral(line);
         if (typeof value !== 'string')
-          throw new Error(`${name}: class docstring must be a string.`);
+          throw new SchemaError(
+            'docstringMustBeString',
+            `${name}: class docstring must be a string.`,
+            { target: name },
+          );
         description = value;
         seenStatement = true;
         continue;
@@ -511,14 +695,23 @@ export function pythonToSchema(input: string): Conversion {
       if (line === 'pass') continue;
       const config = /^model_config\s*=\s*ConfigDict\((.*)\)$/s.exec(line);
       if (config) {
-        if (configured) throw new Error(`${name}: duplicate model_config.`);
+        if (configured)
+          throw new SchemaError(
+            'duplicateModelConfig',
+            `${name}: duplicate model_config.`,
+            { target: name },
+          );
         configured = true;
         const parts = config[1].trim() ? splitTop(config[1], ',') : [];
         const seen = new Set<string>();
         for (const part of parts) {
           const kv = splitTop(part, '=');
           if (kv.length !== 2 || seen.has(kv[0]))
-            throw new Error(`${name}: invalid ConfigDict argument ${part}.`);
+            throw new SchemaError(
+              'invalidConfigDictArg',
+              `${name}: invalid ConfigDict argument ${part}.`,
+              { target: name, arg: part },
+            );
           seen.add(kv[0]);
           const value = parseLiteral(kv[1]);
           if (kv[0] === 'extra' && (value === 'allow' || value === 'forbid'))
@@ -526,29 +719,41 @@ export function pythonToSchema(input: string): Conversion {
           else if (kv[0] === 'title' && typeof value === 'string')
             title = value;
           else
-            throw new Error(
+            throw new SchemaError(
+              'unsupportedConfigDictArg',
               `${name}: unsupported ConfigDict argument ${part}.`,
+              { target: name, arg: part },
             );
         }
-        if (!seen.has('extra'))
+        if (!seen.has('extra')) {
           warnings.push(
             `${name}: Pydantic ignores extra fields by default; JSON Schema allows them but does not express discarding them.`,
           );
+          warningItems.push({ code: 'ignoresExtra', target: name });
+        }
         continue;
       }
       if (child.name !== 'AssignStatement' || !child.getChild('TypeDef'))
-        throw new Error(
+        throw new SchemaError(
+          'unsupportedClassStatement',
           `${name}: unsupported class statement ${line.slice(0, 80)}.`,
+          { target: name, snippet: line.slice(0, 80) },
         );
       fields.push(line);
     }
-    if (!configured)
+    if (!configured) {
       warnings.push(
         `${name}: Pydantic ignores extra fields by default; JSON Schema allows them but does not express discarding them.`,
       );
+      warningItems.push({ code: 'ignoresExtra', target: name });
+    }
     classes.set(name, { fields, extra, title, description });
   }
-  if (!classes.size) throw new Error('No direct BaseModel class found.');
+  if (!classes.size)
+    throw new SchemaError(
+      'noBaseModelFound',
+      'No direct BaseModel class found.',
+    );
   const visiting = new Set<string>();
   const done = new Map<string, Obj>();
   const schemaType = (source: string): Obj => {
@@ -573,13 +778,19 @@ export function pythonToSchema(input: string): Conversion {
       build(s);
       return { $ref: `#/$defs/${s}` };
     }
-    throw new Error(
+    throw new SchemaError(
+      'unsupportedTypeAnnotation',
       `Unsupported type annotation: ${s}. Use primitive, list, union, or a declared model.`,
+      { annotation: s },
     );
   };
   const build = (name: string): Obj => {
     if (visiting.has(name))
-      throw new Error(`${name}: cyclic models are unsupported.`);
+      throw new SchemaError(
+        'cyclicModels',
+        `${name}: cyclic models are unsupported.`,
+        { target: name },
+      );
     const cached = done.get(name);
     if (cached) return cached;
     const c = classes.get(name)!;
@@ -588,10 +799,19 @@ export function pythonToSchema(input: string): Conversion {
     const required: string[] = [];
     for (const line of c.fields) {
       const m = /^([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.+)$/.exec(line);
-      if (!m) throw new Error(`${name}: unsupported field ${line}.`);
+      if (!m)
+        throw new SchemaError(
+          'unsupportedField',
+          `${name}: unsupported field ${line}.`,
+          { target: name, line },
+        );
       const assignment = splitTop(m[2], '=');
       if (assignment.length > 2)
-        throw new Error(`${name}.${m[1]}: unsupported assignment.`);
+        throw new SchemaError(
+          'unsupportedAssignment',
+          `${name}.${m[1]}: unsupported assignment.`,
+          { target: `${name}.${m[1]}` },
+        );
       const prop = schemaType(assignment[0]);
       let key = m[1],
         hasDefault = false;
@@ -604,18 +824,27 @@ export function pythonToSchema(input: string): Conversion {
             if (part === '...' && index === 0) continue;
             const kv = splitTop(part, '=');
             if (kv.length !== 2)
-              throw new Error(
+              throw new SchemaError(
+                'fieldKeywordArgsOnly',
                 `${name}.${key}: Field accepts supported keyword arguments only.`,
+                { target: `${name}.${key}` },
               );
             const [k, v] = kv;
             if (k === 'alias') {
               const alias = parseLiteral(v);
               if (typeof alias !== 'string')
-                throw new Error('Field alias must be a string.');
+                throw new SchemaError(
+                  'fieldAliasMustBeString',
+                  'Field alias must be a string.',
+                );
               key = alias;
             } else if (k === 'default') {
               if (parts[0] === '...')
-                throw new Error(`${name}.${key}: duplicate Field default.`);
+                throw new SchemaError(
+                  'duplicateFieldDefault',
+                  `${name}.${key}: duplicate Field default.`,
+                  { target: `${name}.${key}` },
+                );
               if (v !== '...') {
                 prop.default = parseLiteral(v);
                 hasDefault = true;
@@ -627,8 +856,10 @@ export function pythonToSchema(input: string): Conversion {
                 (!['integer', 'number'].includes(String(prop.type)) ||
                   typeof parsed !== 'number')
               )
-                throw new Error(
+                throw new SchemaError(
+                  'requiresNumeric',
                   `${name}.${key}: ${k} requires a numeric annotation and value.`,
+                  { target: `${name}.${key}`, keyword: k },
                 );
               if (
                 ['min_length', 'max_length'].includes(k) &&
@@ -636,21 +867,29 @@ export function pythonToSchema(input: string): Conversion {
                   !Number.isInteger(parsed) ||
                   (parsed as number) < 0)
               )
-                throw new Error(
+                throw new SchemaError(
+                  'fieldRequiresStringOrList',
                   `${name}.${key}: ${k} requires a string or list and a nonnegative integer.`,
+                  { target: `${name}.${key}`, keyword: k },
                 );
               if (
                 k === 'pattern' &&
                 (prop.type !== 'string' || typeof parsed !== 'string')
               )
-                throw new Error(
+                throw new SchemaError(
+                  'fieldPatternRequiresString',
                   `${name}.${key}: pattern requires a string annotation and value.`,
+                  { target: `${name}.${key}` },
                 );
               if (
                 ['description', 'title'].includes(k) &&
                 typeof parsed !== 'string'
               )
-                throw new Error(`${name}.${key}: ${k} requires a string.`);
+                throw new SchemaError(
+                  'mustBeString',
+                  `${name}.${key}: ${k} requires a string.`,
+                  { target: `${name}.${key}`, keyword: k },
+                );
               const target =
                 (k === 'min_length' || k === 'max_length') &&
                 prop.type === 'array'
@@ -660,8 +899,10 @@ export function pythonToSchema(input: string): Conversion {
                   : inverseKeys[k];
               prop[target] = parsed;
             } else
-              throw new Error(
+              throw new SchemaError(
+                'unsupportedFieldArg',
                 `${name}.${key}: unsupported Field argument ${k}.`,
+                { target: `${name}.${key}`, keyword: k },
               );
           }
         } else {
@@ -670,7 +911,10 @@ export function pythonToSchema(input: string): Conversion {
         }
       }
       if (key in properties)
-        throw new Error(`${name}: duplicate alias ${key}.`);
+        throw new SchemaError('duplicateAlias', `${name}: duplicate alias ${key}.`, {
+          target: name,
+          alias: key,
+        });
       properties[key] = prop;
       if (!hasDefault) required.push(key);
     }
@@ -689,12 +933,14 @@ export function pythonToSchema(input: string): Conversion {
   const modelName = Array.from(classes.keys()).at(-1)!;
   const result = build(modelName);
   for (const name of classes.keys())
-    if (!done.has(name))
+    if (!done.has(name)) {
       warnings.push(
         `${name}: unreferenced model was not emitted; the last class is the root.`,
       );
+      warningItems.push({ code: 'unreferencedModel', target: name });
+    }
   const defs: Obj = {};
   for (const [k, v] of done) if (k !== modelName) defs[k] = v;
   if (Object.keys(defs).length) result.$defs = defs;
-  return { output: JSON.stringify(result, null, 2), warnings };
+  return { output: JSON.stringify(result, null, 2), warnings, warningItems };
 }

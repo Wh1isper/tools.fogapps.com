@@ -1,74 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Locale } from '../i18n/locale';
+import { getLocaleMeta } from '../i18n/locale';
+import type { TokenizerWorkbenchMessages } from '../i18n/workbenches/ai/types';
+import type { CommonMessages } from '../i18n/workbenches/core/types';
+import { TokenizerClient } from '../lib/tokenizer-client';
 import {
   MAX_INPUT_BYTES,
   MAX_PIECES,
   type EncodingResult,
   type TokenizerResult,
 } from '../lib/tokenizer-shared';
+import type { ToolViewProps } from '../tools/views';
 import { CopyButton } from './CopyButton';
-import { TokenizerClient } from '../lib/tokenizer-client';
 
 const SAMPLE = 'Hello, world! 你好，世界！\nTokens can split a character.';
-const labels = {
-  en: {
-    title: 'Token counter',
-    intro:
-      'Compare cl100k_base and o200k_base locally. Counts exclude message formatting and tool definitions.',
-    input: 'Your text',
-    placeholder: 'Type or paste text to tokenize…',
-    sample: 'Sample',
-    clear: 'Clear',
-    bytes: 'UTF-8 bytes',
-    limit: 'Input exceeds the 128 KiB limit. Shorten the text to continue.',
-    loading: 'Tokenizing…',
-    error: 'Tokenizer could not load or process this text. Please try again.',
-    difference: 'Difference',
-    diffHelp: 'o200k_base minus cl100k_base',
-    tokens: 'tokens',
-    pieces: 'Token pieces & IDs',
-    hint: '· marks a space; ↵ marks a newline. Hex bytes indicate an incomplete UTF-8 fragment.',
-    showing: 'Showing the first 300 pieces. Copy IDs for the complete list.',
-    copyIds: 'Copy IDs',
-    empty: 'Enter text to see tokens.',
-    noWorker: 'Your browser does not support web workers.',
-    timeout: 'Tokenization took too long and was stopped. Shorten or edit the text to try again.',
-  },
-  zh: {
-    title: 'Token 计数与分词',
-    intro:
-      '在本地对比 cl100k_base 和 o200k_base 的分词结果。计数不包含消息格式和工具定义的额外开销。',
-    input: '输入文本',
-    placeholder: '输入或粘贴要分词的文本…',
-    sample: '载入示例',
-    clear: '清空',
-    bytes: 'UTF-8 字节',
-    limit: '输入超过 128 KiB 上限，请缩短文本后继续。',
-    loading: '正在分词…',
-    error: '分词器加载或处理失败，请重试。',
-    difference: '数量差',
-    diffHelp: 'o200k_base 减去 cl100k_base',
-    tokens: '个 token',
-    pieces: '分词片段与 ID',
-    hint: '· 表示空格；↵ 表示换行。十六进制表示不完整的 UTF-8 字节片段。',
-    showing: '仅显示前 300 个片段。复制 ID 可获取完整列表。',
-    copyIds: '复制 ID',
-    empty: '输入文本后查看分词结果。',
-    noWorker: '浏览器不支持 Web Worker。',
-    timeout: '分词耗时过长，已停止。请缩短或编辑文本后重试。',
-  },
-};
 
 function ResultCard({
   name,
   result,
-  locale,
+  htmlLang,
+  m,
+  common,
 }: {
   name: string;
   result: EncodingResult;
-  locale: Locale;
+  htmlLang: string;
+  m: TokenizerWorkbenchMessages;
+  common: CommonMessages;
 }) {
-  const c = labels[locale];
   return (
     <section
       className="min-w-0 border-2 border-ink bg-white p-4 shadow-[4px_4px_0_#111] sm:p-5"
@@ -76,23 +34,21 @@ function ResultCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-ink pb-4">
         <div>
-          <h3 className="font-mono text-sm font-bold">{name}</h3>
+          <h3 dir="ltr" className="font-mono text-sm font-bold">
+            {name}
+          </h3>
           <p className="mt-1 text-3xl font-black tabular-nums">
-            {result.ids.length.toLocaleString()}{' '}
-            <span className="text-sm font-semibold text-ink-muted">{c.tokens}</span>
+            {result.ids.length.toLocaleString(htmlLang)}{' '}
+            <span className="text-sm font-semibold text-ink-muted">{m.tokensUnit}</span>
           </p>
         </div>
-        <CopyButton
-          text={result.ids.join(', ')}
-          locale={locale}
-          enLabel="Copy IDs"
-          zhLabel="复制 ID"
-        />
+        <CopyButton text={result.ids.join(', ')} messages={common} label={m.copyIds} />
       </div>
-      <h4 className="mt-4 text-xs font-bold uppercase tracking-wide">{c.pieces}</h4>
+      <h4 className="mt-4 text-xs font-bold uppercase tracking-wide">{m.piecesTitle}</h4>
       <div
+        dir="ltr"
         className="mt-3 flex max-h-96 flex-wrap content-start gap-2 overflow-y-auto"
-        aria-label={c.pieces}
+        aria-label={m.piecesTitle}
       >
         {result.pieces.map((piece, i) => (
           <div
@@ -106,13 +62,17 @@ function ResultCard({
           </div>
         ))}
       </div>
-      {result.ids.length > MAX_PIECES && <p className="mt-3 text-xs text-ink-muted">{c.showing}</p>}
+      {result.ids.length > MAX_PIECES && (
+        <p className="mt-3 text-xs text-ink-muted">{m.showingLimit}</p>
+      )}
     </section>
   );
 }
 
-export default function TokenizerTool({ locale }: { locale: Locale }) {
-  const c = labels[locale];
+export default function TokenizerTool({ locale, messages }: ToolViewProps) {
+  const m = messages.workbenches.tokenizer;
+  const common = messages.workbenches.common;
+  const htmlLang = getLocaleMeta(locale).htmlLang;
   const [text, setText] = useState(SAMPLE);
   const [completed, setCompleted] = useState<{
     text: string;
@@ -125,6 +85,7 @@ export default function TokenizerTool({ locale }: { locale: Locale }) {
   const clientRef = useRef<TokenizerClient | null>(null);
   const requestRef = useRef(0);
   const bytes = new TextEncoder().encode(text).length;
+
   useEffect(
     () => () => {
       clientRef.current?.dispose();
@@ -170,17 +131,19 @@ export default function TokenizerTool({ locale }: { locale: Locale }) {
       clientRef.current?.cancel();
     };
   }, [text, bytes]);
+
   const difference = result ? result.o200k_base.ids.length - result.cl100k_base.ids.length : 0;
+
   return (
     <div>
       <div className="mb-5">
-        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">{c.title}</h1>
-        <p className="mt-2 text-sm text-ink-muted">{c.intro}</p>
+        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">{m.title}</h1>
+        <p className="mt-2 text-sm text-ink-muted">{m.intro}</p>
       </div>
       <section className="border-2 border-ink bg-mist-panel p-4 shadow-[4px_4px_0_#111] sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <label htmlFor="tokenizer-input" className="font-bold">
-            {c.input}
+            {m.inputLabel}
           </label>
           <div className="flex flex-wrap gap-2">
             <button
@@ -188,23 +151,24 @@ export default function TokenizerTool({ locale }: { locale: Locale }) {
               onClick={() => setText(SAMPLE)}
               className="neo-btn-sm bg-mint px-3 py-1 text-xs font-bold"
             >
-              {c.sample}
+              {common.sample}
             </button>
             <button
               type="button"
               onClick={() => setText('')}
               className="neo-btn-sm bg-white px-3 py-1 text-xs font-bold"
             >
-              {c.clear}
+              {common.clear}
             </button>
-            <CopyButton text={text} locale={locale} />
+            <CopyButton text={text} messages={common} />
           </div>
         </div>
         <textarea
           id="tokenizer-input"
+          dir="auto"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={c.placeholder}
+          placeholder={m.placeholder}
           spellCheck={false}
           className="min-h-44 w-full resize-y border-2 border-ink bg-white p-3 font-mono text-sm leading-relaxed"
           aria-describedby="tokenizer-status"
@@ -212,39 +176,52 @@ export default function TokenizerTool({ locale }: { locale: Locale }) {
         <p
           className={`mt-2 text-xs ${bytes > MAX_INPUT_BYTES ? 'font-bold text-red-700' : 'text-ink-muted'}`}
         >
-          {bytes.toLocaleString()} / {MAX_INPUT_BYTES.toLocaleString()} {c.bytes}
+          {bytes.toLocaleString(htmlLang)} / {MAX_INPUT_BYTES.toLocaleString(htmlLang)}{' '}
+          {m.bytesLabel}
         </p>
       </section>
       <p id="tokenizer-status" role="status" className="my-5 min-h-5 text-sm text-ink-muted">
         {bytes > MAX_INPUT_BYTES
-          ? c.limit
+          ? m.limitError
           : status === 'loading'
-            ? c.loading
+            ? m.loading
             : status === 'error'
-              ? c.error
+              ? m.error
               : status === 'timeout'
-                ? c.timeout
+                ? m.timeout
                 : status === 'unsupported'
-                  ? c.noWorker
+                  ? m.noWorker
                   : !text
-                    ? c.empty
-                    : c.hint}
+                    ? m.empty
+                    : m.hint}
       </p>
       {result && (
         <>
-          <div className="mb-5 flex flex-wrap items-baseline gap-3 border-l-4 border-mint bg-white px-4 py-3">
+          <div className="mb-5 flex flex-wrap items-baseline gap-3 border-s-4 border-mint bg-white px-4 py-3">
             <strong>
-              {c.difference}:{' '}
-              <span className="font-mono">
+              {m.difference}:{' '}
+              <span dir="ltr" className="font-mono">
                 {difference > 0 ? '+' : ''}
                 {difference}
               </span>
             </strong>
-            <span className="text-sm text-ink-muted">{c.diffHelp}</span>
+            <span className="text-sm text-ink-muted">{m.diffHelp}</span>
           </div>
           <div className="grid gap-5 md:grid-cols-2">
-            <ResultCard name="cl100k_base" result={result.cl100k_base} locale={locale} />
-            <ResultCard name="o200k_base" result={result.o200k_base} locale={locale} />
+            <ResultCard
+              name="cl100k_base"
+              result={result.cl100k_base}
+              htmlLang={htmlLang}
+              m={m}
+              common={common}
+            />
+            <ResultCard
+              name="o200k_base"
+              result={result.o200k_base}
+              htmlLang={htmlLang}
+              m={m}
+              common={common}
+            />
           </div>
         </>
       )}

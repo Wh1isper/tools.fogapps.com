@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { comparePrompts, formatChange } from './prompt-diff';
+import { PromptDiffError, comparePrompts, formatChange } from './prompt-diff';
 
 test('line diff identifies additions and removals', () => {
   const result = comparePrompts('first\nold\n', 'first\nnew\n', 'line', false);
@@ -19,7 +19,16 @@ test('word diff handles Chinese and whitespace modes', () => {
 
 test('empty and oversized inputs are handled', () => {
   expect(comparePrompts('', '', 'line', false).added).toBe(0);
-  expect(() => comparePrompts('x'.repeat(400001), '', 'word', false)).toThrow('400,000');
+  try {
+    comparePrompts('x'.repeat(400001), '', 'word', false);
+    throw new Error('Expected PromptDiffError');
+  } catch (err) {
+    expect(err).toBeInstanceOf(PromptDiffError);
+    if (err instanceof PromptDiffError) {
+      expect(err.code).toBe('inputTooLarge');
+      expect(err.message).toContain('400,000');
+    }
+  }
 });
 
 test('renders and copies changed lines separately even without a trailing newline', () => {

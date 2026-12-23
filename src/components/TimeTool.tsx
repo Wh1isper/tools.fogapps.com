@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import type { Locale } from '../i18n/locale';
+import { interpolate } from '../i18n/locale';
+import type { CommonMessages } from '../i18n/workbenches/core/types';
 import { convertTime, describeInstant, nextCron } from '../lib/time';
 import type { TimeKind } from '../lib/time';
+import type { ToolViewProps } from '../tools/views';
 import { CopyButton } from './CopyButton';
 import { PixelCombobox, PixelSelect } from './PixelControls';
 
@@ -9,10 +11,7 @@ const inputClass = 'neo-input w-full rounded-sm px-3 py-2 font-mono text-sm';
 const buttonClass = 'neo-btn-sm bg-white px-3 py-2 text-sm font-bold';
 const zones =
   typeof Intl.supportedValuesOf === 'function'
-    ? [
-        'UTC',
-        ...Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC'),
-      ]
+    ? ['UTC', ...Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC')]
     : [
         'UTC',
         'Asia/Shanghai',
@@ -23,35 +22,32 @@ const zones =
       ];
 
 function TimeField({
-  en,
-  zh,
+  label,
   value,
-  locale,
+  common,
 }: {
-  en: string;
-  zh: string;
+  label: string;
   value: string;
-  locale: Locale;
+  common: CommonMessages;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 break-all">
-        <dt className="font-bold">{locale === 'zh' ? zh : en}</dt>
-        <dd>{value}</dd>
+        <dt className="font-bold">{label}</dt>
+        <dd dir="ltr">{value}</dd>
       </div>
       <CopyButton
         text={value}
-        locale={locale}
-        enLabel={`Copy ${en}`}
-        zhLabel={`复制${zh}`}
+        messages={common}
+        label={interpolate(common.copyItem, { item: label })}
       />
     </div>
   );
 }
 
-export default function TimeTool({ locale }: { locale: Locale }) {
-  const zh = locale === 'zh';
-  const t = (en: string, chinese: string) => (zh ? chinese : en);
+export default function TimeTool({ messages }: ToolViewProps) {
+  const m = messages.workbenches.time;
+  const common = messages.workbenches.common;
   const [zone, setZone] = useState(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
@@ -62,6 +58,7 @@ export default function TimeTool({ locale }: { locale: Locale }) {
     values: string[];
     error: boolean;
   } | null>(null);
+
   const result = useMemo(() => {
     try {
       return { data: convertTime(value, kind, zone), error: false };
@@ -69,35 +66,30 @@ export default function TimeTool({ locale }: { locale: Locale }) {
       return { data: null, error: !!value.trim() };
     }
   }, [value, kind, zone]);
+
   const setNow = () => {
     setKind('milliseconds');
     setValue(String(Date.now()));
   };
-  const output =
-    result.data?.instants.map((v) => describeInstant(v, zone)) ?? [];
+
+  const output = result.data?.instants.map((v) => describeInstant(v, zone)) ?? [];
+
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
-          {t('Time converter & cron', '时间转换与 Cron')}
-        </h1>
-        <p className="mt-2 text-sm text-ink-muted">
-          {t(
-            'Convert instants and explore schedules locally in your browser.',
-            '在浏览器本地转换时间并查看计划。',
-          )}
-        </p>
+        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">{m.title}</h1>
+        <p className="mt-2 text-sm text-ink-muted">{m.subtitle}</p>
       </header>
       <section
         className="neo-panel space-y-4 bg-mist-panel p-4 sm:p-6"
         aria-labelledby="time-converter"
       >
         <h2 id="time-converter" className="text-xl font-black">
-          {t('Time converter', '时间转换')}
+          {m.converterTitle}
         </h2>
         <div className="space-y-1 font-bold">
           <label htmlFor="time-zone-input" className="block">
-            {t('IANA time zone', 'IANA 时区')}
+            {m.zoneLabel}
           </label>
           <PixelCombobox
             id="time-zone-input"
@@ -108,31 +100,32 @@ export default function TimeTool({ locale }: { locale: Locale }) {
             }}
             options={zones}
             placeholder="Asia/Shanghai"
-            toggleAriaLabel={t('Show time zone suggestions', '展开时区建议')}
-            emptyText={t('No matching IANA time zone', '未匹配到预设 IANA 时区')}
+            toggleAriaLabel={m.zoneToggle}
+            emptyText={m.zoneEmpty}
           />
         </div>
         <div className="grid gap-4 sm:grid-cols-[14rem_1fr]">
           <div className="min-w-0 space-y-1 font-bold">
             <label htmlFor="time-input-kind" className="block">
-              {t('Input type', '输入类型')}
+              {m.inputTypeLabel}
             </label>
             <PixelSelect
               id="time-input-kind"
               value={kind}
               onValueChange={setKind}
               options={[
-                { value: 'seconds', label: t('Unix seconds', 'Unix 秒') },
-                { value: 'milliseconds', label: t('Unix milliseconds', 'Unix 毫秒') },
-                { value: 'iso', label: t('ISO 8601 with offset', '带偏移量的 ISO 8601') },
-                { value: 'local', label: t('Local date and time', '本地日期与时间') },
+                { value: 'seconds', label: m.inputTypes.seconds },
+                { value: 'milliseconds', label: m.inputTypes.milliseconds },
+                { value: 'iso', label: m.inputTypes.iso },
+                { value: 'local', label: m.inputTypes.local },
               ]}
               className="h-10 w-full font-mono text-sm font-normal"
             />
           </div>
           <label className="block space-y-1 font-bold">
-            {t('Value', '输入值')}
+            {m.valueLabel}
             <input
+              dir="ltr"
               className={inputClass}
               value={value}
               onChange={(e) => setValue(e.target.value)}
@@ -148,7 +141,7 @@ export default function TimeTool({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="button" className={buttonClass} onClick={setNow}>
-            {t('Now', '当前时间')}
+            {m.nowButton}
           </button>
           <button
             type="button"
@@ -160,75 +153,34 @@ export default function TimeTool({ locale }: { locale: Locale }) {
               setSchedule(null);
             }}
           >
-            {t('DST example', '夏令时示例')}
+            {m.dstExampleButton}
           </button>
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => setValue('')}
-          >
-            {t('Clear', '清空')}
+          <button type="button" className={buttonClass} onClick={() => setValue('')}>
+            {common.clear}
           </button>
         </div>
         <div aria-live="polite" className="space-y-3">
-          {result.error && (
-            <p className="font-semibold text-red-700">
-              {t(
-                'Invalid value or time zone. ISO input requires an offset; Unix seconds support up to 9 decimal places, milliseconds up to 6.',
-                '输入值或时区无效。ISO 输入须带时区偏移；Unix 秒最多 9 位小数，毫秒最多 6 位。',
-              )}
-            </p>
-          )}
+          {result.error && <p className="font-semibold text-red-700">{m.invalidError}</p>}
           {result.data?.warning === 'gap' && (
-            <p className="font-semibold text-red-700">
-              {t(
-                'This local time does not exist because the clock jumps forward. Choose another time.',
-                '时钟向前跳跃，此本地时间不存在。请选择其他时间。',
-              )}
-            </p>
+            <p className="font-semibold text-red-700">{m.dstGapWarning}</p>
           )}
           {result.data?.warning === 'ambiguous' && (
-            <p className="font-semibold text-amber-800">
-              {t(
-                'This local time occurs twice when the clock moves back. Both instants are shown.',
-                '时钟回拨时此本地时间出现两次，以下显示两个时间点。',
-              )}
-            </p>
+            <p className="font-semibold text-amber-800">{m.dstAmbiguousWarning}</p>
           )}
           {output.map((item, i) => (
             <div key={item.iso} className="border-2 border-ink bg-white p-3">
               <div className="mb-2">
                 <strong>
                   {output.length > 1
-                    ? `${t('Option', '选项')} ${i + 1}`
-                    : t('Result', '结果')}
+                    ? interpolate(m.optionNumber, { index: i + 1 })
+                    : m.resultTitle}
                 </strong>
               </div>
               <dl className="grid gap-3 font-mono text-sm">
-                <TimeField
-                  en="ISO UTC"
-                  zh="ISO UTC"
-                  value={item.iso}
-                  locale={locale}
-                />
-                <TimeField
-                  en="Unix seconds"
-                  zh="Unix 秒"
-                  value={item.seconds}
-                  locale={locale}
-                />
-                <TimeField
-                  en="Unix milliseconds"
-                  zh="Unix 毫秒"
-                  value={item.milliseconds}
-                  locale={locale}
-                />
-                <TimeField
-                  en="Selected zone"
-                  zh="所选时区"
-                  value={item.local}
-                  locale={locale}
-                />
+                <TimeField label={m.fields.isoUtc} value={item.iso} common={common} />
+                <TimeField label={m.fields.seconds} value={item.seconds} common={common} />
+                <TimeField label={m.fields.milliseconds} value={item.milliseconds} common={common} />
+                <TimeField label={m.fields.selectedZone} value={item.local} common={common} />
               </dl>
             </div>
           ))}
@@ -239,23 +191,14 @@ export default function TimeTool({ locale }: { locale: Locale }) {
         aria-labelledby="cron-title"
       >
         <h2 id="cron-title" className="text-xl font-black">
-          {t('Cron explorer', 'Cron 计划')}
+          {m.cronTitle}
         </h2>
-        <p className="text-sm text-ink-muted">
-          {t(
-            'Five fields: minute (0–59), hour (0–23), day of month (1–31), month (1–12), day of week (0–7, Sunday 0 or 7). Lists, ranges and steps are supported.',
-            '五个字段：分钟（0–59）、小时（0–23）、月中的日（1–31）、月份（1–12）、星期（0–7，周日为 0 或 7）。支持列表、范围和步长。',
-          )}
-        </p>
-        <p className="text-sm text-ink-muted">
-          {t(
-            'When both day fields are restricted, either field can match. Occurrences follow the parser’s daylight-saving rules.',
-            '当两个日期字段均受限时，任一字段匹配即可。出现时间遵循解析器的夏令时规则。',
-          )}
-        </p>
+        <p className="text-sm text-ink-muted">{m.cronHelp1}</p>
+        <p className="text-sm text-ink-muted">{m.cronHelp2}</p>
         <label className="block space-y-1 font-bold">
-          {t('Cron expression', 'Cron 表达式')}
+          {m.cronLabel}
           <input
+            dir="ltr"
             className={inputClass}
             value={cron}
             onChange={(e) => {
@@ -279,7 +222,7 @@ export default function TimeTool({ locale }: { locale: Locale }) {
               }
             }}
           >
-            {t('Next five', '未来五次')}
+            {m.nextFiveButton}
           </button>
           <button
             type="button"
@@ -289,7 +232,7 @@ export default function TimeTool({ locale }: { locale: Locale }) {
               setSchedule(null);
             }}
           >
-            {t('Sample', '示例')}
+            {common.sample}
           </button>
           <button
             type="button"
@@ -299,27 +242,18 @@ export default function TimeTool({ locale }: { locale: Locale }) {
               setSchedule(null);
             }}
           >
-            {t('Clear', '清空')}
+            {common.clear}
           </button>
         </div>
         <div aria-live="polite">
-          {schedule?.error && (
-            <p className="font-semibold text-red-700">
-              {t(
-                'Invalid expression, time zone, or no occurrence found within the search range.',
-                '表达式或时区无效，或在搜索范围内没有找到执行时间。',
-              )}
-            </p>
-          )}
+          {schedule?.error && <p className="font-semibold text-red-700">{m.cronError}</p>}
           {!!schedule?.values.length && (
             <>
-              <p className="mb-2 font-bold">
-                {t(
-                  'Next occurrences in the selected zone',
-                  '所选时区的下次执行时间',
-                )}
-              </p>
-              <ol className="list-inside list-decimal space-y-1 break-all font-mono text-sm">
+              <p className="mb-2 font-bold">{m.nextOccurrencesTitle}</p>
+              <ol
+                dir="ltr"
+                className="list-inside list-decimal space-y-1 break-all font-mono text-sm"
+              >
                 {schedule.values.map((v) => (
                   <li key={v}>
                     {describeInstant(v, zone).local}{' '}
@@ -329,10 +263,8 @@ export default function TimeTool({ locale }: { locale: Locale }) {
               </ol>
               <div className="mt-3">
                 <CopyButton
-                  text={schedule.values
-                    .map((v) => describeInstant(v, zone).local)
-                    .join('\n')}
-                  locale={locale}
+                  text={schedule.values.map((v) => describeInstant(v, zone).local).join('\n')}
+                  messages={common}
                 />
               </div>
             </>

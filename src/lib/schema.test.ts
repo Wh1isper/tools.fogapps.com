@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { pythonToSchema, schemaToPython } from './schema';
+import { SchemaError, pythonToSchema, schemaToPython } from './schema';
 
 test('converts nested models, aliases, constraints and nullable defaults in both directions', () => {
   const schema = {
@@ -194,7 +194,33 @@ class Person(BaseModel):
     """Contact details."""
     name: str
 `;
-  expect(JSON.parse(pythonToSchema(source).output).description).toBe(
-    'Contact details.',
+  const result = pythonToSchema(source);
+  expect(JSON.parse(result.output).description).toBe('Contact details.');
+  expect(result.warningItems).toContainEqual({ code: 'pydanticRuntime' });
+  expect(result.warningItems).toContainEqual({ code: 'ignoresExtra', target: 'Person' });
+});
+
+test('emits typed SchemaError codes and params for own validation diagnostics', () => {
+  const capture = (fn: () => unknown): SchemaError => {
+    try {
+      fn();
+    } catch (err) {
+      expect(err).toBeInstanceOf(SchemaError);
+      return err as SchemaError;
+    }
+    throw new Error('Expected SchemaError');
+  };
+
+  const kw = capture(() => schemaToPython('{"type":"object","properties":{"x":{"type":"string","format":"email"}}}'));
+  expect(kw.code).toBe('unsupportedKeyword');
+  expect(kw.params).toEqual({ target: 'x', keyword: 'format' });
+
+  const ref = capture(() =>
+    schemaToPython('{"type":"object","properties":{"x":{"$ref":"https://example.com/a"}}}'),
   );
+  expect(ref.code).toBe('unsupportedReference');
+  expect(ref.params).toEqual({ ref: 'https://example.com/a' });
+
+  const py = capture(() => pythonToSchema('x = 1'));
+  expect(py.code).toBe('unsupportedTopLevel');
 });

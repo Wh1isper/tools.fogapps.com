@@ -9,6 +9,8 @@ export interface OfflineAssetEntry {
 export interface SwConfig {
   version: string;
   cachePrefix: string;
+  /** Single neutral version-stamped HTML shell cached for all canonical navigations. */
+  shellUrl: string;
   entryAssets: readonly string[];
   routes: readonly string[];
   assets: readonly OfflineAssetEntry[];

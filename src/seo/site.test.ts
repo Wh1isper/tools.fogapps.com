@@ -1,59 +1,69 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createServer } from 'vite';
 import { describe, expect, test } from 'vitest';
+import { ALL_MESSAGES } from '../i18n/all-messages';
+import { SUPPORTED_LOCALES } from '../i18n/locale';
 import { TOOL_REGISTRY } from '../tools/registry';
 import {
+  OFFLINE_SHELL_URL,
   SITE_ORIGIN,
   SITEMAP_URL,
   generateRobotsTxt,
   generateSitemapXml,
+  getAlternateLinks,
   getPageSeo,
   getPublicPaths,
+  getPublicRoutes,
   getPublicUrls,
+  renderNotFoundHtml,
+  renderOfflineShellHtml,
   renderRouteHtml,
 } from './site';
 
 const TEMPLATE_HTML = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
 
-describe('SEO site metadata, sitemap, and static HTML generation', () => {
-  test('derives public routes strictly from / plus TOOL_REGISTRY without query params', () => {
-    expect(getPublicPaths()).toEqual(['/', ...TOOL_REGISTRY.map((tool) => tool.path)]);
-    expect(getPublicPaths()).toEqual(
-      expect.arrayContaining([
-        '/',
-        '/base64',
-        '/jwt',
-        '/sse',
-        '/prompt-diff',
-        '/data',
-        '/time',
-        '/ids',
-        '/schema',
-        '/trace',
-        '/mcp',
-        '/tokenizer',
-        '/messages',
-      ]),
-    );
-    expect(getPublicUrls()).toEqual(getPublicPaths().map((route) => `${SITE_ORIGIN}${route}`));
-    expect(new Set(getPublicPaths()).size).toBe(getPublicPaths().length);
+describe('16-language SEO metadata, sitemap, static HTML, 404, and offline shell', () => {
+  test('derives all 208 canonical public routes (16 locales x [hub + 12 tools]) cleanly', () => {
+    const routes = getPublicRoutes();
+    expect(routes).toHaveLength(SUPPORTED_LOCALES.length * (TOOL_REGISTRY.length + 1));
+    expect(routes).toHaveLength(208);
+
+    const paths = getPublicPaths();
+    expect(new Set(paths).size).toBe(208);
+    expect(paths).toContain('/');
+    expect(paths).toContain('/jwt');
+    expect(paths).toContain('/zh-cn');
+    expect(paths).toContain('/zh-cn/jwt');
+    expect(paths).toContain('/ar/tokenizer');
+    expect(paths).not.toContain('/en');
+    expect(paths).not.toContain('/en/jwt');
+
+    const files = routes.map((r) => r.file);
+    expect(new Set(files).size).toBe(208);
+    expect(files).toContain('index.html');
+    expect(files).toContain('jwt.html');
+    expect(files).toContain('ja.html');
+    expect(files).toContain('ja/jwt.html');
+    expect(files).not.toContain('en.html');
+    expect(files.some((f) => f.endsWith('/index.html'))).toBe(false);
   });
 
-  test('generates valid Sitemap 0.9 XML with only canonical URLs and no fake metadata', () => {
+  test('generates valid Sitemap 0.9 XML with all 208 canonical URLs and no query params', () => {
     const xml = generateSitemapXml();
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
 
     const locs = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), (m) => m[1]);
     expect(locs).toEqual(getPublicUrls());
-
+    expect(locs).toHaveLength(208);
     for (const loc of locs) {
       expect(loc).not.toContain('?');
     }
     expect(xml).not.toContain('<priority>');
     expect(xml).not.toContain('<changefreq>');
     expect(xml).not.toContain('<lastmod>');
-    expect(xml).not.toContain('<html');
   });
 
   test('generates robots.txt pointing to the live sitemap URL', () => {
@@ -63,73 +73,104 @@ describe('SEO site metadata, sitemap, and static HTML generation', () => {
     expect(robots).toContain(`Sitemap: ${SITEMAP_URL}`);
   });
 
-  test('renders distinct static HTML per route with self canonical, social metadata, and crawlable links', () => {
-    const homeHtml = renderRouteHtml(TEMPLATE_HTML, '/');
-    const base64Html = renderRouteHtml(TEMPLATE_HTML, '/base64');
-    const jwtHtml = renderRouteHtml(TEMPLATE_HTML, '/jwt');
-    const notFoundHtml = renderRouteHtml(TEMPLATE_HTML, '/missing');
+  test('getAlternateLinks produces 17 reciprocal links (16 locales + x-default -> English same route)', () => {
+    const hubAlts = getAlternateLinks(null);
+    expect(hubAlts).toHaveLength(17);
+    expect(hubAlts).toContainEqual({ hreflang: 'zh-Hans', href: `${SITE_ORIGIN}/zh-cn` });
+    expect(hubAlts).toContainEqual({ hreflang: 'zh-Hant', href: `${SITE_ORIGIN}/zh-tw` });
+    expect(hubAlts).toContainEqual({ hreflang: 'pt-BR', href: `${SITE_ORIGIN}/pt-br` });
+    expect(hubAlts).toContainEqual({ hreflang: 'x-default', href: `${SITE_ORIGIN}/` });
 
-    // Distinct self canonicals and matching og:url
-    expect(homeHtml).toContain('<link rel="canonical" href="https://tools.fogapps.com/" />');
-    expect(homeHtml).toContain('<meta property="og:url" content="https://tools.fogapps.com/" />');
-    expect(base64Html).toContain(
-      '<link rel="canonical" href="https://tools.fogapps.com/base64" />',
-    );
-    expect(base64Html).toContain(
-      '<meta property="og:url" content="https://tools.fogapps.com/base64" />',
-    );
-    expect(jwtHtml).toContain('<link rel="canonical" href="https://tools.fogapps.com/jwt" />');
-    expect(jwtHtml).toContain('<meta property="og:url" content="https://tools.fogapps.com/jwt" />');
+    const jwtAlts = getAlternateLinks('jwt');
+    expect(jwtAlts).toHaveLength(17);
+    expect(jwtAlts).toContainEqual({ hreflang: 'ar', href: `${SITE_ORIGIN}/ar/jwt` });
+    expect(jwtAlts).toContainEqual({ hreflang: 'x-default', href: `${SITE_ORIGIN}/jwt` });
+  });
 
-    // Distinct titles and descriptions
-    const extractTitle = (html: string) => html.match(/<title>([^<]+)<\/title>/)?.[1];
-    const titles = [extractTitle(homeHtml), extractTitle(base64Html), extractTitle(jwtHtml)];
-    expect(new Set(titles).size).toBe(3);
+  test('renders localized static HTML with accurate lang, dir, self-canonical, 17 hreflang, capabilities, and JWT exception', () => {
+    const jaJwt = renderRouteHtml(TEMPLATE_HTML, 'ja', 'jwt', {
+      buildVersion: '0123456789abcdef',
+      preloadChunk: '/assets/ja-abc.js',
+    });
+    expect(jaJwt).toContain('<html lang="ja" dir="ltr">');
+    expect(jaJwt).toContain('<link rel="canonical" href="https://tools.fogapps.com/ja/jwt" />');
+    expect(jaJwt).toContain('<meta property="og:url" content="https://tools.fogapps.com/ja/jwt" />');
+    expect(jaJwt).toContain('<meta property="og:locale" content="ja_JP" />');
+    expect(jaJwt).toContain('<meta name="fogapps-build" content="0123456789abcdef" />');
+    expect(jaJwt).toContain('<link rel="modulepreload" crossorigin href="/assets/ja-abc.js" />');
+    expect(jaJwt.match(/rel="alternate" hreflang="/g)).toHaveLength(17);
+    expect(jaJwt).toContain(ALL_MESSAGES.ja.tools.jwt.title.replaceAll('&', '&amp;'));
+    expect(jaJwt).toContain(ALL_MESSAGES.ja.hub.staticJwtRuntimeNote);
+    expect(jaJwt).toContain('href="/ja"');
+    expect(jaJwt).toContain('href="https://fogapps.com/ja"');
+    expect(jaJwt).not.toContain('?lang=');
 
-    // Pre-JS visible content and crawlable internal links inside #root
-    expect(homeHtml).toContain('href="/base64"');
-    expect(homeHtml).toContain('href="/jwt"');
-    expect(base64Html).toContain('Base64 Workbench');
-    expect(base64Html).toContain('RFC 4648');
-    expect(base64Html).toContain('href="/"');
-    expect(base64Html).toContain('href="/jwt"');
-    expect(jwtHtml).toContain('JWT &amp; JOSE Workbench');
-    expect(jwtHtml).toContain('RFC 7515-7519');
-    expect(jwtHtml).toContain('href="/"');
-    expect(jwtHtml).toContain('href="/base64"');
+    const arHub = renderRouteHtml(TEMPLATE_HTML, 'ar', null, {
+      buildVersion: '0123456789abcdef',
+    });
+    expect(arHub).toContain('<html lang="ar" dir="rtl">');
+    expect(arHub).toContain('<link rel="canonical" href="https://tools.fogapps.com/ar" />');
+    expect(arHub).toContain(ALL_MESSAGES.ar.hub.headline);
+    expect(arHub).toContain('href="/ar/base64"');
 
-    // Every registered route has distinct metadata, visible static content and links.
-    const allHtml = getPublicPaths().map((route) => renderRouteHtml(TEMPLATE_HTML, route));
-    expect(new Set(allHtml.map(extractTitle)).size).toBe(allHtml.length);
-    for (const tool of TOOL_REGISTRY) {
-      const html = renderRouteHtml(TEMPLATE_HTML, tool.path);
-      expect(html).toContain(`href="${SITE_ORIGIN}${tool.path}"`);
-      expect(html).toContain(tool.rfcBadge);
-      expect(html).toContain('href="/"');
+    const zhTwHub = renderRouteHtml(TEMPLATE_HTML, 'zh-tw', null);
+    expect(zhTwHub).toContain('<html lang="zh-Hant" dir="ltr">');
+    expect(zhTwHub).toContain(ALL_MESSAGES['zh-tw'].hub.headline);
+  });
+
+  test('renders real noindex 404.html and neutral versioned offline-shell.html without English homepage copy', () => {
+    const notFound = renderNotFoundHtml(TEMPLATE_HTML, '0123456789abcdef');
+    expect(notFound).toContain('<meta name="robots" content="noindex" />');
+    expect(notFound).toContain('<meta name="fogapps-build" content="0123456789abcdef" />');
+    expect(notFound).not.toContain('rel="canonical"');
+    expect(notFound).not.toContain('property="og:url"');
+    expect(notFound).not.toContain('hreflang=');
+    expect(notFound).toContain('Tool not found');
+
+    const offlineShell = renderOfflineShellHtml(TEMPLATE_HTML, '0123456789abcdef');
+    expect(OFFLINE_SHELL_URL).toBe('/offline-shell');
+    expect(offlineShell).toContain('<meta name="robots" content="noindex" />');
+    expect(offlineShell).toContain('<meta name="fogapps-build" content="0123456789abcdef" />');
+    expect(offlineShell).not.toContain('rel="canonical"');
+    expect(offlineShell).not.toContain('Developer tools in your browser');
+    expect(offlineShell).toContain('dot-grid-canvas');
+    expect(offlineShell).toContain('dir="rtl"');
+  });
+
+  test('getPageSeo computes localized metadata and noindex 404 cleanly', () => {
+    const seo = getPageSeo('tool', 'base64', 'zh-cn', ALL_MESSAGES['zh-cn']);
+    expect(seo.canonicalUrl).toBe('https://tools.fogapps.com/zh-cn/base64');
+    expect(seo.title).toBe(ALL_MESSAGES['zh-cn'].tools.base64.metaTitle);
+    expect(seo.alternates).toHaveLength(17);
+    expect(seo.robots).toBeNull();
+
+    const missing = getPageSeo('not-found', null, 'ja', ALL_MESSAGES.ja);
+    expect(missing.canonicalUrl).toBeNull();
+    expect(missing.alternates).toEqual([]);
+    expect(missing.robots).toBe('noindex');
+  });
+
+  test('vite plugin closeBundle is a no-op when closing a non-build middleware dev server', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fogapps-tools-vite-'));
+    const sentinelHtml = '<!doctype html><html lang="en"><head><title>sentinel</title></head><body>ok</body></html>';
+    const indexPath = path.join(tmpDir, 'index.html');
+    fs.writeFileSync(indexPath, sentinelHtml, 'utf8');
+
+    try {
+      const server = await createServer({
+        configFile: path.resolve(process.cwd(), 'vite.config.ts'),
+        logLevel: 'silent',
+        server: { middlewareMode: true },
+        optimizeDeps: { noDiscovery: true },
+        build: { outDir: tmpDir },
+      });
+      await server.close();
+
+      expect(fs.readFileSync(indexPath, 'utf8')).toBe(sentinelHtml);
+      expect(fs.existsSync(path.join(tmpDir, 'sw.js'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, '404.html'))).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
-
-    // 404 page has noindex, no misleading canonical, and useful fallback link
-    expect(notFoundHtml).toContain('<meta name="robots" content="noindex" />');
-    expect(notFoundHtml).not.toContain('rel="canonical"');
-    expect(notFoundHtml).not.toContain('property="og:url"');
-    expect(notFoundHtml).toContain('Tool not found');
-    expect(notFoundHtml).toContain('href="/"');
-  });
-
-  test('computes localized metadata while keeping clean canonical URLs without query params', () => {
-    const base64Zh = getPageSeo('/base64/', 'zh');
-    expect(base64Zh.canonicalUrl).toBe('https://tools.fogapps.com/base64');
-    expect(base64Zh.title).toContain('Base64 编解码工作台');
-    expect(base64Zh.robots).toBeNull();
-
-    const missingEn = getPageSeo('/unknown-tool', 'en');
-    expect(missingEn.canonicalUrl).toBeNull();
-    expect(missingEn.robots).toBe('noindex');
-  });
-
-  test('injects fogapps-build meta when buildVersion is supplied without altering canonicals', () => {
-    const stamped = renderRouteHtml(TEMPLATE_HTML, '/base64', '0123456789abcdef');
-    expect(stamped).toContain('<meta name="fogapps-build" content="0123456789abcdef" />');
-    expect(stamped).toContain('<link rel="canonical" href="https://tools.fogapps.com/base64" />');
   });
 });

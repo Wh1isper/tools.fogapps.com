@@ -1,58 +1,87 @@
 import { useRef, useState, type ReactNode } from 'react';
-import type { Locale } from '../i18n/locale';
 import { CopyButton } from '../components/CopyButton';
-import { parseRecords, pretty } from './records';
+import { interpolate } from '../i18n/locale';
+import type { RecordsWorkbenchMessages } from '../i18n/workbenches/ai/types';
+import type { CommonMessages } from '../i18n/workbenches/core/types';
+import { parseRecords, pretty, type RecordDiagnostic } from './records';
 
-export const t = (locale: Locale, en: string, zh: string) => (locale === 'zh' ? zh : en);
 export const button = 'neo-btn-sm bg-white px-3 py-2 text-sm font-bold hover:bg-mint-soft';
 
+export function formatRecordDiagnostic(
+  item: RecordDiagnostic,
+  records: RecordsWorkbenchMessages,
+): string {
+  const templates = records.diagnostics;
+  switch (item.code) {
+    case 'invalidJsonLine':
+      return interpolate(templates.invalidJsonLine, { line: item.line });
+    case 'duplicateToolId':
+      return interpolate(templates.duplicateToolId, { id: item.id });
+    case 'unmatchedToolId':
+      return interpolate(templates.unmatchedToolId, { id: item.id });
+    case 'duplicateId':
+      return interpolate(templates.duplicateId, { id: item.id });
+    case 'noSupportedTrace':
+      return templates.noSupportedTrace;
+    case 'missingCallId':
+      return templates.missingCallId;
+    case 'missingResponseId':
+      return templates.missingResponseId;
+    case 'noSupportedMcp':
+      return templates.noSupportedMcp;
+  }
+}
+
 export function RecordsInput({
-  locale,
+  records,
+  common,
   sample,
   onLoad,
 }: {
-  locale: Locale;
+  records: RecordsWorkbenchMessages;
+  common: CommonMessages;
   sample: string;
-  onLoad: (values: unknown[], diagnostics: string[]) => void;
+  onLoad: (values: unknown[], diagnostics: RecordDiagnostic[]) => void;
 }) {
   const [text, setText] = useState('');
-  const [error, setError] = useState('');
+  const [hasFileError, setHasFileError] = useState(false);
   const revision = useRef(0);
+
   const load = (value: string) => {
     revision.current++;
-    setError('');
+    setHasFileError(false);
     const parsed = parseRecords(value);
-    onLoad(parsed.values, parsed.diagnostics);
+    onLoad(parsed.values, parsed.diagnosticItems);
   };
+
   return (
     <section className="neo-panel space-y-4 bg-mist-panel p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3">
-        <strong>{t(locale, 'Import records', '导入记录')}</strong>
-        <span className="text-sm text-ink-muted">
-          {t(locale, 'JSON or JSONL · processed locally', 'JSON 或 JSONL · 本地处理')}
-        </span>
+        <strong>{records.importTitle}</strong>
+        <span className="text-sm text-ink-muted">{records.importFormatNote}</span>
       </div>
       <label className="block text-sm font-bold" htmlFor="records-input">
-        {t(locale, 'Paste JSON or JSONL', '粘贴 JSON 或 JSONL')}
+        {records.pasteLabel}
       </label>
       <textarea
         id="records-input"
+        dir="ltr"
         className="neo-input block min-h-36 w-full resize-y p-3 font-mono text-xs"
         value={text}
         onChange={(e) => {
           revision.current++;
           setText(e.target.value);
-          setError('');
+          setHasFileError(false);
           onLoad([], []);
         }}
         spellCheck={false}
       />
       <div className="flex flex-wrap items-center gap-2">
         <button className={`${button} bg-mint`} type="button" onClick={() => load(text)}>
-          {t(locale, 'Inspect', '查看')}
+          {records.inspectButton}
         </button>
         <label className={`${button} cursor-pointer`}>
-          {t(locale, 'Open file', '打开文件')}
+          {records.openFileButton}
           <input
             className="sr-only"
             type="file"
@@ -68,8 +97,7 @@ export function RecordsInput({
                 setText(value);
                 load(value);
               } catch {
-                if (revision.current === id)
-                  setError(t(locale, 'Could not read file.', '无法读取文件。'));
+                if (revision.current === id) setHasFileError(true);
               }
             }}
           />
@@ -82,7 +110,7 @@ export function RecordsInput({
             load(sample);
           }}
         >
-          {t(locale, 'Load sample', '加载示例')}
+          {common.loadSample}
         </button>
         <button
           className={button}
@@ -92,46 +120,33 @@ export function RecordsInput({
             load('');
           }}
         >
-          {t(locale, 'Clear', '清空')}
+          {common.clear}
         </button>
-        <CopyButton locale={locale} text={text} />
+        <CopyButton messages={common} text={text} />
       </div>
-      {error && (
+      {hasFileError && (
         <p role="alert" className="text-red-700">
-          {error}
+          {records.fileError}
         </p>
       )}
     </section>
   );
 }
 
-function translateDiagnostic(x: string): string {
-  return x
-    .replace(/^Line (\d+): invalid JSON$/, '第 $1 行：JSON 格式错误')
-    .replace('Duplicate tool id', '工具 ID 重复')
-    .replace('Duplicate id', 'ID 重复')
-    .replace('records were not paired.', '记录未配对。')
-    .replace('Unmatched tool id', '未匹配的工具 ID')
-    .replace(
-      'Call request has a missing or invalid id; it cannot be paired.',
-      '调用请求缺少有效 ID，无法配对。',
-    )
-    .replace(
-      'Response has a missing or invalid id; it cannot be paired.',
-      '响应缺少有效 ID，无法配对。',
-    )
-    .replace('No tool definitions or call records found.', '未找到工具定义或调用记录。')
-    .replace('No supported messages or spans found.', '未找到支持的消息或 span。');
-}
-
-export function Diagnostics({ locale, items }: { locale: Locale; items: string[] }) {
+export function Diagnostics({
+  records,
+  items,
+}: {
+  records: RecordsWorkbenchMessages;
+  items: RecordDiagnostic[];
+}) {
   if (!items.length) return null;
   return (
     <div role="status" className="neo-panel bg-tangerine-soft p-4 text-sm">
-      <strong>{t(locale, 'Diagnostics', '诊断信息')}</strong>
+      <strong>{records.diagnosticsTitle}</strong>
       <ul className="mt-2 list-inside list-disc break-words">
-        {items.slice(0, 50).map((x, i) => (
-          <li key={i}>{locale === 'zh' ? translateDiagnostic(x) : x}</li>
+        {items.slice(0, 50).map((item, i) => (
+          <li key={i}>{formatRecordDiagnostic(item, records)}</li>
         ))}
       </ul>
       {items.length > 50 && <p>+{items.length - 50}</p>}
@@ -145,6 +160,7 @@ export function ValueBlock({ title, value }: { title: string; value: unknown }) 
     <section className="space-y-1">
       <h3 className="text-sm font-bold">{title}</h3>
       <pre
+        dir="ltr"
         tabIndex={0}
         className="max-h-60 overflow-auto whitespace-pre-wrap break-all border-2 border-ink bg-white p-3 font-mono text-xs"
       >
@@ -154,13 +170,22 @@ export function ValueBlock({ title, value }: { title: string; value: unknown }) 
   );
 }
 
-export function Detail({ locale, value }: { locale: Locale; value: unknown }) {
+export function Detail({
+  records,
+  common,
+  value,
+}: {
+  records: RecordsWorkbenchMessages;
+  common: CommonMessages;
+  value: unknown;
+}) {
   const text = pretty(value);
   return (
     <details className="min-w-0 space-y-2">
-      <summary className="cursor-pointer font-bold">{t(locale, 'Raw JSON', '原始 JSON')}</summary>
-      <CopyButton locale={locale} text={text} />
+      <summary className="cursor-pointer font-bold">{records.rawJsonSummary}</summary>
+      <CopyButton messages={common} text={text} />
       <pre
+        dir="ltr"
         tabIndex={0}
         className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-2 border-ink bg-white p-3 font-mono text-xs"
       >
@@ -191,19 +216,19 @@ export function Frame({
 }
 
 export function More({
-  locale,
+  records,
   count,
   total,
   onClick,
 }: {
-  locale: Locale;
+  records: RecordsWorkbenchMessages;
   count: number;
   total: number;
   onClick: () => void;
 }) {
   return count < total ? (
     <button type="button" className={button} onClick={onClick}>
-      {t(locale, `Show more (${count} of ${total})`, `显示更多（${count} / ${total}）`)}
+      {interpolate(records.showMore, { count, total })}
     </button>
   ) : null;
 }

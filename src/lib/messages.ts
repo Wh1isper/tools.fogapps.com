@@ -7,10 +7,63 @@ export type Warning =
   | 'instructions'
   | 'streamDropped'
   | 'streamOptions';
+
+export type MessagesErrorCode =
+  | 'expectedObject'
+  | 'expectedArray'
+  | 'expectedString'
+  | 'unsupportedField'
+  | 'nonEmptyId'
+  | 'expectedContentBlock'
+  | 'expectedOneGeminiPart'
+  | 'functionCallsRequireModel'
+  | 'functionResultsRequireUser'
+  | 'functionCallsRequireAssistant'
+  | 'unsupportedContent'
+  | 'onlyFunctionSupported'
+  | 'expectedJsonObject'
+  | 'expectedAtLeastOneItem'
+  | 'completePendingToolResults'
+  | 'duplicateToolCallId'
+  | 'unmatchedToolResultId'
+  | 'mismatchedToolResultName'
+  | 'unsupportedRole'
+  | 'onlyToolMessagesHaveId'
+  | 'onlyAssistantCallsTools'
+  | 'contentOrToolCallsRequired'
+  | 'unsupportedItem'
+  | 'expectedUserOrAssistant'
+  | 'expectedUserOrModel'
+  | 'everyCallNeedsResult'
+  | 'expectedFunction'
+  | 'strictUnsupported'
+  | 'serverToolsUnsupported'
+  | 'expectedFiniteNumber'
+  | 'expectedPositiveInteger'
+  | 'expectedBoolean'
+  | 'onlyOneTokenLimit'
+  | 'chooseDifferentFormats'
+  | 'chooseTargetModel'
+  | 'targetTokenCapPositiveInt'
+  | 'anthropicNeedsTokenLimit';
+
+export class MessagesValidationError extends Error {
+  readonly code: MessagesErrorCode;
+  readonly path?: string;
+
+  constructor(code: MessagesErrorCode, message: string, path?: string) {
+    super(message);
+    this.name = 'MessagesValidationError';
+    this.code = code;
+    this.path = path;
+  }
+}
+
 export interface Conversion {
   output: Obj;
   warnings: Warning[];
 }
+
 const constructors = {
   chat: {
     responses: 'ChatCompletionToResponsesConverter',
@@ -33,28 +86,35 @@ const constructors = {
     messages: 'GeminiToMessagesConverter',
   },
 } as const;
+
+function fail(code: MessagesErrorCode, message: string, path?: string): never {
+  throw new MessagesValidationError(code, message, path);
+}
+
 function obj(v: unknown, p: string): Obj {
   if (!v || typeof v !== 'object' || Array.isArray(v))
-    throw Error(`${p}: expected an object.`);
+    fail('expectedObject', `${p}: expected an object.`, p);
   return v as Obj;
 }
 function list(v: unknown, p: string): unknown[] {
-  if (!Array.isArray(v)) throw Error(`${p}: expected an array.`);
+  if (!Array.isArray(v)) fail('expectedArray', `${p}: expected an array.`, p);
   return v;
 }
 function text(v: unknown, p: string): string {
-  if (typeof v !== 'string') throw Error(`${p}: expected a string.`);
+  if (typeof v !== 'string') fail('expectedString', `${p}: expected a string.`, p);
   return v;
 }
 function only(o: Obj, keys: string[], p: string) {
   for (const k of Object.keys(o))
     if (!keys.includes(k))
-      throw Error(
+      fail(
+        'unsupportedField',
         `${p}.${k}: unsupported field; remove it or convert it manually.`,
+        `${p}.${k}`,
       );
 }
 function requireId(v: unknown, p: string) {
-  if (!text(v, p)) throw Error(`${p}: a non-empty ID is required.`);
+  if (!text(v, p)) fail('nonEmptyId', `${p}: a non-empty ID is required.`, p);
 }
 type Event = (
   kind: 'call' | 'result' | 'text',
@@ -75,14 +135,15 @@ function blocks(
     return;
   }
   const items = list(v, p);
-  if (!items.length) throw Error(`${p}: expected at least one content block.`);
+  if (!items.length)
+    fail('expectedContentBlock', `${p}: expected at least one content block.`, p);
   for (const [i, x] of items.entries()) {
     const q = `${p}[${i}]`,
       b = obj(x, q);
     if (format === 'gemini') {
       only(b, ['text', 'functionCall', 'functionResponse'], q);
       if (Object.keys(b).length !== 1)
-        throw Error(`${q}: expected exactly one text or function part.`);
+        fail('expectedOneGeminiPart', `${q}: expected exactly one text or function part.`, q);
       if (b.text !== undefined) {
         text(b.text, `${q}.text`);
         if (role) event?.('text', '', q);
@@ -94,7 +155,7 @@ function blocks(
         text(f.name, `${q}.functionCall.name`);
         obj(f.args, `${q}.functionCall.args`);
         if (role !== 'model')
-          throw Error(`${q}: function calls require the model role.`);
+          fail('functionCallsRequireModel', `${q}: function calls require the model role.`, q);
         event?.('call', f.id as string, q, f.name as string);
       }
       if (b.functionResponse !== undefined) {
@@ -104,7 +165,7 @@ function blocks(
         text(f.name, `${q}.functionResponse.name`);
         obj(f.response, `${q}.functionResponse.response`);
         if (role !== 'user')
-          throw Error(`${q}: function results require the user role.`);
+          fail('functionResultsRequireUser', `${q}: function results require the user role.`, q);
         event?.('result', f.id as string, q, f.name as string);
       }
     } else if (
@@ -123,18 +184,24 @@ function blocks(
       text(b.name, `${q}.name`);
       obj(b.input, `${q}.input`);
       if (role !== 'assistant')
-        throw Error(`${q}: function calls require the assistant role.`);
+        fail(
+          'functionCallsRequireAssistant',
+          `${q}: function calls require the assistant role.`,
+          q,
+        );
       event?.('call', b.id as string, q, b.name as string);
     } else if (format === 'messages' && b.type === 'tool_result') {
       only(b, ['type', 'tool_use_id', 'content'], q);
       requireId(b.tool_use_id, `${q}.tool_use_id`);
       if (role !== 'user')
-        throw Error(`${q}: function results require the user role.`);
+        fail('functionResultsRequireUser', `${q}: function results require the user role.`, q);
       blocks(b.content, `${q}.content`, format, 'result');
       event?.('result', b.tool_use_id as string, q);
     } else
-      throw Error(
+      fail(
+        'unsupportedContent',
         `${q}.type: unsupported content; only text and client function calls/results are supported.`,
+        `${q}.type`,
       );
   }
 }
@@ -145,7 +212,7 @@ function calls(v: unknown, p: string, event: Event) {
     only(c, ['id', 'type', 'function'], q);
     requireId(c.id, `${q}.id`);
     if (c.type !== 'function')
-      throw Error(`${q}.type: only function is supported.`);
+      fail('onlyFunctionSupported', `${q}.type: only function is supported.`, `${q}.type`);
     const f = obj(c.function, `${q}.function`);
     only(f, ['name', 'arguments'], `${q}.function`);
     text(f.name, `${q}.function.name`);
@@ -153,7 +220,11 @@ function calls(v: unknown, p: string, event: Event) {
     try {
       parsed = JSON.parse(text(f.arguments, `${q}.function.arguments`));
     } catch {
-      throw Error(`${q}.function.arguments: expected a JSON-encoded object.`);
+      fail(
+        'expectedJsonObject',
+        `${q}.function.arguments: expected a JSON-encoded object.`,
+        `${q}.function.arguments`,
+      );
     }
     obj(parsed, `${q}.function.arguments`);
     event('call', c.id as string, q, f.name as string);
@@ -161,7 +232,7 @@ function calls(v: unknown, p: string, event: Event) {
 }
 function nonempty(v: unknown, p: string): unknown[] {
   const entries = list(v, p);
-  if (!entries.length) throw Error(`${p}: expected at least one item.`);
+  if (!entries.length) fail('expectedAtLeastOneItem', `${p}: expected at least one item.`, p);
   return entries;
 }
 function validate(
@@ -176,22 +247,32 @@ function validate(
   const event: Event = (kind, id, path, name) => {
     if (kind === 'text') {
       if (pending.size)
-        throw Error(
+        fail(
+          'completePendingToolResults',
           `${path}: complete pending tool results before continuing.`,
+          path,
         );
       return;
     }
     if (kind === 'call') {
-      if (seen.has(id)) throw Error(`${path}: duplicate tool call ID.`);
+      if (seen.has(id)) fail('duplicateToolCallId', `${path}: duplicate tool call ID.`, path);
       seen.add(id);
       pending.set(id, { name, path });
     } else {
       hasResults = true;
       const call = pending.get(id);
       if (!call)
-        throw Error(`${path}: tool result ID does not match a pending call.`);
+        fail(
+          'unmatchedToolResultId',
+          `${path}: tool result ID does not match a pending call.`,
+          path,
+        );
       if (name !== undefined && call.name !== name)
-        throw Error(`${path}: tool result name does not match its call.`);
+        fail(
+          'mismatchedToolResultName',
+          `${path}: tool result name does not match its call.`,
+          path,
+        );
       pending.delete(id);
     }
   };
@@ -212,16 +293,22 @@ function validate(
           String(m.role),
         )
       )
-        throw Error(`${p}.role: unsupported role.`);
+        fail('unsupportedRole', `${p}.role: unsupported role.`, `${p}.role`);
       if (m.role === 'tool') {
         requireId(m.tool_call_id, `${p}.tool_call_id`);
         event('result', m.tool_call_id as string, p);
       } else if (m.tool_call_id !== undefined)
-        throw Error(
+        fail(
+          'onlyToolMessagesHaveId',
           `${p}.tool_call_id: only tool messages may have a tool call ID.`,
+          `${p}.tool_call_id`,
         );
       if (m.tool_calls !== undefined && m.role !== 'assistant')
-        throw Error(`${p}.tool_calls: only assistant messages may call tools.`);
+        fail(
+          'onlyAssistantCallsTools',
+          `${p}.tool_calls: only assistant messages may call tools.`,
+          `${p}.tool_calls`,
+        );
       if (m.content != null)
         blocks(m.content, `${p}.content`, format, m.role as string, event);
       if (m.tool_calls !== undefined) {
@@ -229,7 +316,11 @@ function validate(
         calls(m.tool_calls, `${p}.tool_calls`, event);
       }
       if (m.content == null && m.tool_calls === undefined)
-        throw Error(`${p}.content: content or tool calls required.`);
+        fail(
+          'contentOrToolCallsRequired',
+          `${p}.content: content or tool calls required.`,
+          `${p}.content`,
+        );
     }
   } else if (format === 'responses') {
     only(
@@ -253,7 +344,11 @@ function validate(
           try {
             args = JSON.parse(text(m.arguments, `${p}.arguments`));
           } catch {
-            throw Error(`${p}.arguments: expected a JSON-encoded object.`);
+            fail(
+              'expectedJsonObject',
+              `${p}.arguments: expected a JSON-encoded object.`,
+              `${p}.arguments`,
+            );
           }
           obj(args, `${p}.arguments`);
           event('call', m.call_id as string, p, m.name as string);
@@ -267,13 +362,13 @@ function validate(
             hasInstructions = true;
           only(m, ['type', 'role', 'content'], p);
           if (m.type !== undefined && m.type !== 'message')
-            throw Error(`${p}.type: unsupported item.`);
+            fail('unsupportedItem', `${p}.type: unsupported item.`, `${p}.type`);
           if (
             !['system', 'developer', 'user', 'assistant'].includes(
               String(m.role),
             )
           )
-            throw Error(`${p}.role: unsupported role.`);
+            fail('unsupportedRole', `${p}.role: unsupported role.`, `${p}.role`);
           blocks(m.content, `${p}.content`, format, m.role as string, event);
         }
       }
@@ -288,7 +383,11 @@ function validate(
         m = obj(x, p);
       only(m, ['role', 'content'], p);
       if (!['user', 'assistant'].includes(String(m.role)))
-        throw Error(`${p}.role: expected user or assistant.`);
+        fail(
+          'expectedUserOrAssistant',
+          `${p}.role: expected user or assistant.`,
+          `${p}.role`,
+        );
       blocks(m.content, `${p}.content`, format, m.role as string, event);
     }
   } else {
@@ -314,14 +413,18 @@ function validate(
         m = obj(x, p);
       only(m, ['role', 'parts'], p);
       if (!['user', 'model'].includes(String(m.role)))
-        throw Error(`${p}.role: expected user or model.`);
+        fail('expectedUserOrModel', `${p}.role: expected user or model.`, `${p}.role`);
       blocks(m.parts, `${p}.parts`, format, m.role as string, event);
     }
   }
-  if (pending.size)
-    throw Error(
-      `${pending.values().next().value?.path}: every tool call needs a matching result.`,
+  if (pending.size) {
+    const pendingPath = pending.values().next().value?.path;
+    fail(
+      'everyCallNeedsResult',
+      `${pendingPath}: every tool call needs a matching result.`,
+      pendingPath,
     );
+  }
   // Limit tool definitions to client functions; schemas remain opaque JSON Schema.
   const cfg =
     format === 'gemini' && s.config !== undefined
@@ -348,7 +451,8 @@ function validate(
         }
       } else if (format === 'chat') {
         only(t, ['type', 'function'], p);
-        if (t.type !== 'function') throw Error(`${p}.type: expected function.`);
+        if (t.type !== 'function')
+          fail('expectedFunction', `${p}.type: expected function.`, `${p}.type`);
         const f = obj(t.function, `${p}.function`);
         only(
           f,
@@ -356,8 +460,10 @@ function validate(
           `${p}.function`,
         );
         if (f.strict != null)
-          throw Error(
+          fail(
+            'strictUnsupported',
             `${p}.function.strict: strict enforcement cannot be preserved; remove it or convert manually.`,
+            `${p}.function.strict`,
           );
         text(f.name, `${p}.function.name`);
         obj(f.parameters, `${p}.function.parameters`);
@@ -370,17 +476,19 @@ function validate(
           p,
         );
         if (format === 'responses' && t.strict != null)
-          throw Error(
+          fail(
+            'strictUnsupported',
             `${p}.strict: strict enforcement cannot be preserved; remove it or convert manually.`,
+            `${p}.strict`,
           );
         if (format === 'responses' && t.type !== 'function')
-          throw Error(`${p}.type: expected function.`);
+          fail('expectedFunction', `${p}.type: expected function.`, `${p}.type`);
         if (
           format === 'messages' &&
           t.type !== undefined &&
           t.type !== 'custom'
         )
-          throw Error(`${p}.type: server tools are not supported.`);
+          fail('serverToolsUnsupported', `${p}.type: server tools are not supported.`, `${p}.type`);
         text(t.name, `${p}.name`);
         obj(
           format === 'responses' ? t.parameters : t.input_schema,
@@ -405,21 +513,23 @@ function validate(
     if (
       config[key] !== undefined &&
       (typeof config[key] !== 'number' || !Number.isFinite(config[key]))
-    )
-      throw Error(
-        `$.${format === 'gemini' ? 'config.' : ''}${key}: expected a finite number.`,
-      );
+    ) {
+      const path = `$.${format === 'gemini' ? 'config.' : ''}${key}`;
+      fail('expectedFiniteNumber', `${path}: expected a finite number.`, path);
+    }
     if (
       config[key] !== undefined &&
       /tokens$/i.test(key) &&
       (!Number.isInteger(config[key]) || (config[key] as number) < 1)
-    )
-      throw Error(`$.${key}: expected a positive integer.`);
+    ) {
+      const path = `$.${key}`;
+      fail('expectedPositiveInteger', `${path}: expected a positive integer.`, path);
+    }
   }
   if (s.stream !== undefined && typeof s.stream !== 'boolean')
-    throw Error('$.stream: expected a boolean.');
+    fail('expectedBoolean', '$.stream: expected a boolean.', '$.stream');
   if (s.max_tokens !== undefined && s.max_completion_tokens !== undefined)
-    throw Error('$.max_tokens: provide only one token limit.');
+    fail('onlyOneTokenLimit', '$.max_tokens: provide only one token limit.', '$.max_tokens');
   return { source: s, hasResults, hasInstructions };
 }
 export async function convertMessages(
@@ -430,9 +540,10 @@ export async function convertMessages(
   targetTokenCap?: number,
 ): Promise<Conversion> {
   const { source, hasResults, hasInstructions } = validate(input, from);
-  if (from === to) throw Error('Choose two different formats.');
+  if (from === to) fail('chooseDifferentFormats', 'Choose two different formats.');
   if (!targetModel.trim())
-    throw Error(
+    fail(
+      'chooseTargetModel',
       'Choose a target model; model identifiers are provider-specific.',
     );
   const token =
@@ -445,9 +556,10 @@ export async function convertMessages(
     targetTokenCap !== undefined &&
     (!Number.isInteger(targetTokenCap) || targetTokenCap < 1)
   )
-    throw Error('Target token cap: expected a positive integer.');
+    fail('targetTokenCapPositiveInt', 'Target token cap: expected a positive integer.');
   if (to === 'messages' && token === undefined && targetTokenCap === undefined)
-    throw Error(
+    fail(
+      'anthropicNeedsTokenLimit',
       'Target Anthropic Messages requires a token limit; enter a target token cap or add one to the source.',
     );
   const lib = await import('@zenmux/rosetta-ai');
