@@ -217,9 +217,6 @@ export default function App() {
               onToggleIosGuide={() => {
                 pwaController.setIosGuideOpen(!pwaSnapshot.iosGuideOpen);
               }}
-              onPrepareOffline={() => {
-                void pwaController.prepareOffline();
-              }}
             />
 
             <div
@@ -273,9 +270,6 @@ export default function App() {
         locale={locale}
         snapshot={pwaSnapshot}
         onDismissIosGuide={() => pwaController.setIosGuideOpen(false)}
-        onRetryOffline={() => {
-          void pwaController.prepareOffline();
-        }}
       />
 
       {/* Main Content: safe-x sits on outer wrapper so inner px-* stays intact */}

@@ -7,26 +7,10 @@ export interface BeforeInstallPromptEvent extends Event {
 
 export type InstallState = 'standalone' | 'prompt-available' | 'ios-guide' | 'unavailable';
 
-export type OfflineState = 'unsupported' | 'idle' | 'preparing' | 'ready' | 'error';
-
-export type OfflineErrorReason = 'version-mismatch' | 'network' | 'storage';
-
-export interface OfflineProgress {
-  completedFiles: number;
-  totalFiles: number;
-  completedBytes: number;
-  totalBytes: number;
-}
-
 export interface PwaSnapshot {
   installState: InstallState;
-  offlineState: OfflineState;
   isOnline: boolean;
   updateAvailable: boolean;
-  progress: OfflineProgress | null;
-  activeVersion: string | null;
-  errorReason: OfflineErrorReason | null;
-  errorMessage: string | null;
   iosGuideOpen: boolean;
 }
 
@@ -49,9 +33,7 @@ export interface SwContainerLike {
   readonly controller: SwWorkerLike | null;
   register(scriptURL: string, options?: RegistrationOptions): Promise<SwRegistrationLike>;
   getRegistration(clientURL?: string): Promise<SwRegistrationLike | undefined>;
-  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
   addEventListener(type: 'controllerchange', listener: () => void): void;
-  removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
   removeEventListener(type: 'controllerchange', listener: () => void): void;
 }
 
@@ -102,32 +84,6 @@ export function detectIosDevice(nav: Navigator = navigator): boolean {
   }
 }
 
-export function computeProgressPercent(progress: OfflineProgress | null): number {
-  if (!progress) return 0;
-  if (progress.totalBytes > 0) {
-    return Math.min(
-      100,
-      Math.max(0, Math.round((progress.completedBytes / progress.totalBytes) * 100)),
-    );
-  }
-  if (progress.totalFiles > 0) {
-    return Math.min(
-      100,
-      Math.max(0, Math.round((progress.completedFiles / progress.totalFiles) * 100)),
-    );
-  }
-  return 0;
-}
-
-function progressFromAudit(audit: OfflineAuditResult): OfflineProgress {
-  return {
-    completedFiles: audit.cachedFiles,
-    totalFiles: audit.totalFiles,
-    completedBytes: audit.cachedBytes,
-    totalBytes: audit.totalBytes,
-  };
-}
-
 function hasWaitingUpdate(reg: SwRegistrationLike): boolean {
   return Boolean(reg.active && reg.waiting && reg.waiting !== reg.active);
 }
@@ -139,15 +95,14 @@ export class PwaController {
   private readonly trackedWorkers = new WeakSet<SwWorkerLike>();
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
   private initialized = false;
-  private inFlightPrepare: Promise<void> | null = null;
-  private lastSwError: { reason: OfflineErrorReason; message: string } | null = null;
+  private inFlightSync: Promise<void> | null = null;
+  private offlineReady = false;
   private snapshot: PwaSnapshot;
 
   private readonly onBeforeInstallPrompt: EventListener;
   private readonly onAppInstalled: EventListener;
   private readonly onOnline: EventListener;
   private readonly onOffline: EventListener;
-  private readonly onSwMessage: (event: MessageEvent) => void;
   private readonly onControllerChange: () => void;
 
   constructor(env: PwaRuntimeEnv) {
@@ -156,17 +111,11 @@ export class PwaController {
     const standalone = this.safeRead(() => env.isStandalone(), false);
     const ios = this.safeRead(() => env.isIosDevice(), false);
     const online = this.safeRead(() => env.isOnline(), true);
-    const swSupported = this.isSwSupported();
 
     this.snapshot = {
       installState: standalone ? 'standalone' : ios ? 'ios-guide' : 'unavailable',
-      offlineState: swSupported ? 'idle' : 'unsupported',
       isOnline: online,
       updateAvailable: false,
-      progress: null,
-      activeVersion: null,
-      errorReason: null,
-      errorMessage: null,
       iosGuideOpen: false,
     };
 
@@ -185,25 +134,26 @@ export class PwaController {
         installState: 'standalone',
         iosGuideOpen: false,
       });
-      void this.prepareOffline();
+      void this.syncOffline();
     };
 
     this.onOnline = () => {
       this.update({ isOnline: true });
+      if (this.shouldAutoSyncOffline() && !this.offlineReady) {
+        void this.syncOffline();
+      } else if (this.isSwSupported() && !this.offlineReady) {
+        void this.inspectExistingRegistration();
+      }
     };
 
     this.onOffline = () => {
       this.update({ isOnline: false });
     };
 
-    this.onSwMessage = (event) => {
-      this.handleSwMessage(event.data as SwToClientMessage | null | undefined);
-    };
-
-    // Another tab may have installed and claimed this page. Quietly audit the
-    // new controller without reloading or disturbing any in-progress draft.
+    // Another tab may have installed and claimed this page. Quietly observe
+    // the registration without reloading or disturbing any in-progress draft.
     this.onControllerChange = () => {
-      if (this.inFlightPrepare) {
+      if (this.inFlightSync) {
         return;
       }
       void this.inspectExistingRegistration();
@@ -231,7 +181,19 @@ export class PwaController {
     );
   }
 
+  private shouldAutoSyncOffline(): boolean {
+    return (
+      this.isSwSupported() &&
+      (this.safeRead(() => this.env.isStandalone(), false) ||
+        this.safeRead(() => this.env.readOfflineOptIn(), false))
+    );
+  }
+
   getSnapshot = (): PwaSnapshot => this.snapshot;
+
+  isOfflineReady(): boolean {
+    return this.offlineReady;
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -254,42 +216,6 @@ export class PwaController {
     }
   }
 
-  private applyAuditResult(
-    audit: OfflineAuditResult | null,
-    fallback: { reason: OfflineErrorReason; message: string },
-  ): void {
-    if (!audit) {
-      this.update({
-        offlineState: 'error',
-        errorReason: this.lastSwError?.reason ?? fallback.reason,
-        errorMessage: this.lastSwError?.message ?? fallback.message,
-      });
-      return;
-    }
-
-    if (audit.ready) {
-      this.update({
-        offlineState: 'ready',
-        activeVersion: audit.version,
-        progress: progressFromAudit(audit),
-        errorReason: null,
-        errorMessage: null,
-      });
-      return;
-    }
-
-    const reason = this.lastSwError?.reason ?? fallback.reason;
-    const message =
-      this.lastSwError?.message ?? `${audit.missingCount} offline files are missing from cache.`;
-    this.update({
-      offlineState: 'error',
-      activeVersion: audit.version,
-      progress: progressFromAudit(audit),
-      errorReason: reason,
-      errorMessage: message,
-    });
-  }
-
   init(): void {
     if (this.initialized) {
       return;
@@ -306,14 +232,10 @@ export class PwaController {
     }
 
     const container = this.getSwContainer();
-    container?.addEventListener('message', this.onSwMessage);
     container?.addEventListener('controllerchange', this.onControllerChange);
 
-    if (
-      this.safeRead(() => this.env.isStandalone(), false) ||
-      this.safeRead(() => this.env.readOfflineOptIn(), false)
-    ) {
-      void this.prepareOffline();
+    if (this.shouldAutoSyncOffline()) {
+      void this.syncOffline();
       return;
     }
 
@@ -330,9 +252,7 @@ export class PwaController {
     this.env.removeWindowListener('appinstalled', this.onAppInstalled);
     this.env.removeWindowListener('online', this.onOnline);
     this.env.removeWindowListener('offline', this.onOffline);
-    const container = this.getSwContainer();
-    container?.removeEventListener('message', this.onSwMessage);
-    container?.removeEventListener('controllerchange', this.onControllerChange);
+    this.getSwContainer()?.removeEventListener('controllerchange', this.onControllerChange);
   }
 
   setIosGuideOpen(open: boolean): void {
@@ -351,7 +271,7 @@ export class PwaController {
       if (choice.outcome === 'accepted') {
         this.env.persistOfflineOptIn();
         this.update({ installState: 'standalone' });
-        void this.prepareOffline();
+        void this.syncOffline();
       } else {
         this.update({
           installState: this.safeRead(() => this.env.isIosDevice(), false)
@@ -370,22 +290,19 @@ export class PwaController {
     }
   }
 
-  prepareOffline(): Promise<void> {
+  private syncOffline(): Promise<void> {
     if (!this.isSwSupported()) {
-      this.update({ offlineState: 'unsupported' });
       return Promise.resolve();
     }
 
-    this.env.persistOfflineOptIn();
-
-    if (this.inFlightPrepare) {
-      return this.inFlightPrepare;
+    if (this.inFlightSync) {
+      return this.inFlightSync;
     }
 
-    this.inFlightPrepare = this.runPrepareOffline().finally(() => {
-      this.inFlightPrepare = null;
+    this.inFlightSync = this.runSyncOffline().finally(() => {
+      this.inFlightSync = null;
     });
-    return this.inFlightPrepare;
+    return this.inFlightSync;
   }
 
   private async inspectExistingRegistration(): Promise<void> {
@@ -394,45 +311,34 @@ export class PwaController {
 
     try {
       const existing = await container.getRegistration('/');
-      if (existing) {
-        this.observeRegistration(existing);
-        const active = existing.active ?? container.controller;
-        if (active) {
-          const audit = await this.queryWorker(active, { type: 'GET_OFFLINE_STATUS' });
-          this.syncUpdateAvailable(existing);
-          this.applyAuditResult(audit, {
-            reason: 'storage',
-            message: 'Could not verify offline cache status.',
-          });
-        }
+      if (!existing) {
+        return;
+      }
+      this.observeRegistration(existing);
+      const active = existing.active ?? container.controller;
+      if (!active) {
         return;
       }
 
-      if (container.controller) {
-        const audit = await this.queryWorker(container.controller, { type: 'GET_OFFLINE_STATUS' });
-        this.applyAuditResult(audit, {
-          reason: 'storage',
-          message: 'Could not verify offline cache status.',
-        });
+      const audit = await this.queryWorker(active, { type: 'GET_OFFLINE_STATUS' });
+      this.syncUpdateAvailable(existing);
+      if (audit?.ready) {
+        this.offlineReady = true;
+      } else if (this.safeRead(() => this.env.isOnline(), true)) {
+        const repaired = await this.queryWorker(active, { type: 'REPAIR_OFFLINE_CACHE' });
+        this.syncUpdateAvailable(existing);
+        this.offlineReady = Boolean(repaired?.ready);
       }
     } catch {
       // Ignore restricted storage or SW inspection errors; normal online browsing continues.
     }
   }
 
-  private async runPrepareOffline(): Promise<void> {
+  private async runSyncOffline(): Promise<void> {
     const container = this.getSwContainer();
     if (!container) {
-      this.update({ offlineState: 'unsupported' });
       return;
     }
-
-    this.lastSwError = null;
-    this.update({
-      offlineState: 'preparing',
-      errorReason: null,
-      errorMessage: null,
-    });
 
     let reg: SwRegistrationLike;
     try {
@@ -440,14 +346,8 @@ export class PwaController {
         scope: '/',
         updateViaCache: 'none',
       });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Service worker registration failed.';
-      const isStorageError = /security|quota|denied|storage/i.test(message);
-      this.update({
-        offlineState: 'error',
-        errorReason: isStorageError ? 'storage' : 'network',
-        errorMessage: message,
-      });
+    } catch {
+      this.offlineReady = false;
       return;
     }
 
@@ -461,50 +361,33 @@ export class PwaController {
       this.syncUpdateAvailable(reg);
 
       if (outcome !== 'activated') {
-        const failure = this.lastSwError ?? {
-          reason: 'network' as const,
-          message: 'Offline bundle download did not complete.',
-        };
-        this.update({
-          offlineState: 'error',
-          errorReason: failure.reason,
-          errorMessage: failure.message,
-        });
+        this.offlineReady = false;
         return;
       }
 
       const active = reg.active ?? container.controller ?? installingWorker;
       const audit = await this.queryWorker(active, { type: 'GET_OFFLINE_STATUS' });
       this.syncUpdateAvailable(reg);
-      this.applyAuditResult(audit, {
-        reason: 'network',
-        message: 'Could not verify offline cache status.',
-      });
+      this.offlineReady = Boolean(audit?.ready);
       return;
     }
 
-    // Active worker already exists: audit real cache storage, repair if missing, and check updates.
+    // Active worker already exists: audit real cache storage, repair silently if missing, and check updates.
     if (reg.active) {
       let audit = await this.queryWorker(reg.active, { type: 'GET_OFFLINE_STATUS' });
       this.syncUpdateAvailable(reg);
 
-      if (!audit || !audit.ready) {
+      if ((!audit || !audit.ready) && this.safeRead(() => this.env.isOnline(), true)) {
         audit = await this.queryWorker(reg.active, { type: 'REPAIR_OFFLINE_CACHE' });
         this.syncUpdateAvailable(reg);
       }
 
-      this.applyAuditResult(audit, {
-        reason: 'network',
-        message: 'Offline cache is incomplete.',
-      });
+      this.offlineReady = Boolean(audit?.ready);
 
       if (this.safeRead(() => this.env.isOnline(), true)) {
         void reg.update().catch(() => {});
       }
-      return;
     }
-
-    this.update({ offlineState: 'idle' });
   }
 
   private observeRegistration(reg: SwRegistrationLike): void {
@@ -594,66 +477,6 @@ export class PwaController {
         resolve(null);
       }
     });
-  }
-
-  private handleSwMessage(message: SwToClientMessage | null | undefined): void {
-    if (!message || typeof message !== 'object' || !('type' in message)) {
-      return;
-    }
-
-    switch (message.type) {
-      case 'OFFLINE_PROGRESS':
-        if (this.snapshot.offlineState === 'preparing') {
-          this.update({
-            progress: {
-              completedFiles: message.completedFiles,
-              totalFiles: message.totalFiles,
-              completedBytes: message.completedBytes,
-              totalBytes: message.totalBytes,
-            },
-          });
-        }
-        break;
-      case 'OFFLINE_ERROR':
-        if (
-          this.snapshot.offlineState === 'preparing' &&
-          (!this.snapshot.activeVersion || message.version === this.snapshot.activeVersion)
-        ) {
-          this.lastSwError = {
-            reason: message.reason,
-            message: message.message,
-          };
-          this.update({
-            progress: {
-              completedFiles: message.completedFiles,
-              totalFiles: message.totalFiles,
-              completedBytes: message.completedBytes,
-              totalBytes: message.totalBytes,
-            },
-          });
-        }
-        break;
-      case 'OFFLINE_READY':
-        if (this.snapshot.offlineState === 'preparing') {
-          this.update({
-            progress: {
-              completedFiles: message.totalFiles,
-              totalFiles: message.totalFiles,
-              completedBytes: message.totalBytes,
-              totalBytes: message.totalBytes,
-            },
-          });
-        }
-        break;
-      case 'OFFLINE_STATUS':
-        if (this.snapshot.offlineState !== 'preparing') {
-          this.applyAuditResult(message, {
-            reason: 'storage',
-            message: `${message.missingCount} offline files are missing from cache.`,
-          });
-        }
-        break;
-    }
   }
 }
 

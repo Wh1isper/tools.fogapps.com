@@ -1,7 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import {
   PwaController,
-  computeProgressPercent,
   type BeforeInstallPromptEvent,
   type PwaRuntimeEnv,
   type SwContainerLike,
@@ -80,8 +81,8 @@ function createTestController(overrides: {
   onRegister?: () => Promise<SwRegistrationLike>;
 } = {}) {
   let optedIn = overrides.optedIn ?? false;
+  let online = overrides.online ?? true;
   const windowListeners = new Map<string, Set<EventListener>>();
-  const swMessageListeners = new Set<(event: MessageEvent) => void>();
   const controllerChangeListeners = new Set<() => void>();
 
   const registerSpy = vi.fn(async () => {
@@ -94,19 +95,11 @@ function createTestController(overrides: {
     controller: null,
     register: registerSpy,
     getRegistration: getRegistrationSpy,
-    addEventListener(type: 'message' | 'controllerchange', listener: unknown) {
-      if (type === 'message') {
-        swMessageListeners.add(listener as (event: MessageEvent) => void);
-      } else {
-        controllerChangeListeners.add(listener as () => void);
-      }
+    addEventListener(_type: 'controllerchange', listener: () => void) {
+      controllerChangeListeners.add(listener);
     },
-    removeEventListener(type: 'message' | 'controllerchange', listener: unknown) {
-      if (type === 'message') {
-        swMessageListeners.delete(listener as (event: MessageEvent) => void);
-      } else {
-        controllerChangeListeners.delete(listener as () => void);
-      }
+    removeEventListener(_type: 'controllerchange', listener: () => void) {
+      controllerChangeListeners.delete(listener);
     },
   };
 
@@ -115,7 +108,7 @@ function createTestController(overrides: {
     isSecureContext: true,
     isStandalone: () => overrides.standalone ?? false,
     isIosDevice: () => overrides.ios ?? false,
-    isOnline: () => overrides.online ?? true,
+    isOnline: () => online,
     getServiceWorkerContainer: () => (overrides.swSupported === false ? null : container),
     hasCaches: () => overrides.swSupported !== false,
     addWindowListener(type, listener) {
@@ -146,14 +139,12 @@ function createTestController(overrides: {
     registerSpy,
     getRegistrationSpy,
     isOptedIn: () => optedIn,
+    setOnline(next: boolean) {
+      online = next;
+    },
     emitWindowEvent(type: string, event: Event) {
       for (const listener of windowListeners.get(type) ?? []) {
         listener(event);
-      }
-    },
-    emitSwMessage(data: SwToClientMessage) {
-      for (const listener of swMessageListeners) {
-        listener({ data } as MessageEvent);
       }
     },
     emitControllerChange() {
@@ -164,27 +155,7 @@ function createTestController(overrides: {
   };
 }
 
-describe('PwaController lifecycle, lazy registration, updates, and retries', () => {
-  test('computeProgressPercent weights by bytes and falls back to file count', () => {
-    expect(computeProgressPercent(null)).toBe(0);
-    expect(
-      computeProgressPercent({
-        completedFiles: 11,
-        totalFiles: 12,
-        completedBytes: 200_000,
-        totalBytes: 2_000_000,
-      }),
-    ).toBe(10);
-    expect(
-      computeProgressPercent({
-        completedFiles: 3,
-        totalFiles: 4,
-        completedBytes: 0,
-        totalBytes: 0,
-      }),
-    ).toBe(75);
-  });
-
+describe('PwaController silent offline sync, install flow, updates, and recovery', () => {
   test('normal visit does not register SW and keeps lazy loading intact', async () => {
     const harness = createTestController();
     harness.controller.init();
@@ -192,7 +163,7 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
     await Promise.resolve();
 
     expect(harness.registerSpy).not.toHaveBeenCalled();
-    expect(harness.controller.getSnapshot().offlineState).toBe('idle');
+    expect(harness.controller.isOfflineReady()).toBe(false);
     expect(harness.controller.getSnapshot().updateAvailable).toBe(false);
     harness.controller.dispose();
   });
@@ -221,11 +192,11 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
 
     expect(harness.registerSpy).not.toHaveBeenCalled();
     expect(harness.controller.getSnapshot().updateAvailable).toBe(true);
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
+    expect(harness.controller.isOfflineReady()).toBe(true);
     harness.controller.dispose();
   });
 
-  test('standalone launch automatically registers SW and marks ready only after real cache audit', async () => {
+  test('standalone launch silently registers SW and marks ready only after real cache audit', async () => {
     const worker = createFakeWorker('installing', (msg, port) => {
       if (msg.type === 'GET_OFFLINE_STATUS') {
         port.postMessage({
@@ -251,47 +222,28 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
 
     expect(harness.registerSpy).toHaveBeenCalledTimes(1);
     expect(harness.controller.getSnapshot().installState).toBe('standalone');
-    expect(harness.controller.getSnapshot().offlineState).toBe('preparing');
-
-    harness.emitSwMessage({
-      type: 'OFFLINE_PROGRESS',
-      version: 'v1',
-      completedFiles: 10,
-      totalFiles: 20,
-      completedBytes: 1_000_000,
-      totalBytes: 2_000_000,
-    });
-    expect(computeProgressPercent(harness.controller.getSnapshot().progress)).toBe(50);
+    expect(harness.controller.isOfflineReady()).toBe(false);
 
     reg.installing = null;
     reg.active = worker;
     worker.setState('activated');
     await new Promise((r) => setTimeout(r, 10));
 
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
-    expect(harness.controller.getSnapshot().activeVersion).toBe('v1');
+    expect(harness.controller.isOfflineReady()).toBe(true);
     harness.controller.dispose();
   });
 
-  test('failed install never reports ready and retry recovers cleanly', async () => {
+  test('failed silent install does not mark ready and recovers silently on reconnect', async () => {
     let attempt = 0;
     const harness = createTestController({
+      standalone: true,
+      online: false,
       onRegister: async () => {
         attempt += 1;
         if (attempt === 1) {
           const failing = createFakeWorker('installing');
           const reg = createFakeRegistration({ installing: failing });
           queueMicrotask(() => {
-            harness.emitSwMessage({
-              type: 'OFFLINE_ERROR',
-              version: 'v1',
-              reason: 'network',
-              message: 'offline mid-download',
-              completedFiles: 4,
-              totalFiles: 20,
-              completedBytes: 200_000,
-              totalBytes: 2_000_000,
-            });
             failing.setState('redundant');
           });
           return reg;
@@ -314,20 +266,22 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
       },
     });
     harness.controller.init();
+    await new Promise((r) => setTimeout(r, 15));
 
-    // Concurrent prepareOffline calls deduplicate into a single registration.
-    await Promise.all([harness.controller.prepareOffline(), harness.controller.prepareOffline()]);
     expect(harness.registerSpy).toHaveBeenCalledTimes(1);
-    expect(harness.controller.getSnapshot().offlineState).toBe('error');
-    expect(harness.controller.getSnapshot().errorReason).toBe('network');
+    expect(harness.controller.isOfflineReady()).toBe(false);
 
-    // Retry succeeds
-    await harness.controller.prepareOffline();
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
+    // Reconnect triggers silent recovery without any manual retry button
+    harness.setOnline(true);
+    harness.emitWindowEvent('online', new Event('online'));
+    await new Promise((r) => setTimeout(r, 15));
+
+    expect(harness.registerSpy).toHaveBeenCalledTimes(2);
+    expect(harness.controller.isOfflineReady()).toBe(true);
     harness.controller.dispose();
   });
 
-  test('beforeinstallprompt and appinstalled separate install state from offline readiness', async () => {
+  test('beforeinstallprompt and accepted install trigger silent offline sync', async () => {
     const active = createFakeWorker('activated', (msg, port) => {
       if (msg.type === 'GET_OFFLINE_STATUS') {
         port.postMessage({
@@ -356,7 +310,7 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
 
     harness.emitWindowEvent('beforeinstallprompt', fakeEvent);
     expect(harness.controller.getSnapshot().installState).toBe('prompt-available');
-    expect(harness.controller.getSnapshot().offlineState).toBe('idle');
+    expect(harness.registerSpy).not.toHaveBeenCalled();
 
     const outcome = await harness.controller.promptInstall();
     expect(outcome).toBe('accepted');
@@ -364,50 +318,7 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
     expect(harness.isOptedIn()).toBe(true);
     await new Promise((r) => setTimeout(r, 10));
     expect(harness.controller.getSnapshot().installState).toBe('standalone');
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
-    harness.controller.dispose();
-  });
-
-  test('background update sets updateAvailable without breaking active ready state', async () => {
-    const active = createFakeWorker('activated', (msg, port) => {
-      if (msg.type === 'GET_OFFLINE_STATUS') {
-        port.postMessage({
-          type: 'OFFLINE_STATUS',
-          version: 'v1',
-          ready: true,
-          cachedFiles: 12,
-          totalFiles: 12,
-          cachedBytes: 1_000_000,
-          totalBytes: 1_000_000,
-          missingCount: 0,
-        } satisfies SwToClientMessage);
-      }
-    });
-    const reg = createFakeRegistration({ active });
-    const harness = createTestController({ onRegister: async () => reg });
-    harness.controller.init();
-
-    await harness.controller.prepareOffline();
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
-
-    const v2 = createFakeWorker('installing');
-    reg.installing = v2;
-    reg.fireUpdateFound();
-    reg.waiting = v2;
-    v2.setState('installed');
-
-    expect(harness.controller.getSnapshot().updateAvailable).toBe(true);
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
-    harness.controller.dispose();
-  });
-
-  test('unsupported browser degrades cleanly to online-only', async () => {
-    const harness = createTestController({ swSupported: false, ios: true });
-    harness.controller.init();
-    await harness.controller.prepareOffline();
-
-    expect(harness.controller.getSnapshot().offlineState).toBe('unsupported');
-    expect(harness.controller.getSnapshot().installState).toBe('ios-guide');
+    expect(harness.controller.isOfflineReady()).toBe(true);
     harness.controller.dispose();
   });
 
@@ -427,13 +338,14 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
       }
     });
     const reg = createFakeRegistration({ installing: worker });
-    const harness = createTestController({ onRegister: async () => reg });
+    const harness = createTestController({
+      standalone: true,
+      onRegister: async () => reg,
+    });
     harness.controller.init();
-
-    const pending = harness.controller.prepareOffline();
     await Promise.resolve();
 
-    // Simulate browser temporarily placing the first-install worker in `waiting` while `active` is still null.
+    // Simulate browser temporarily exposing first-install worker in `waiting` while `active` is null.
     reg.fireUpdateFound();
     reg.installing = null;
     reg.waiting = worker;
@@ -443,10 +355,10 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
     reg.waiting = null;
     reg.active = worker;
     worker.setState('activated');
-    await pending;
+    await new Promise((r) => setTimeout(r, 10));
 
     expect(harness.controller.getSnapshot().updateAvailable).toBe(false);
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
+    expect(harness.controller.isOfflineReady()).toBe(true);
     harness.controller.dispose();
   });
 
@@ -474,10 +386,11 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
     });
     const v2 = createFakeWorker('installing');
     const reg = createFakeRegistration({ active, installing: v2 });
-    const harness = createTestController({ onRegister: async () => reg });
+    const harness = createTestController({
+      optedIn: true,
+      onRegister: async () => reg,
+    });
     harness.controller.init();
-
-    const pending = harness.controller.prepareOffline();
     await auditStarted;
 
     // While GET_OFFLINE_STATUS is still pending, v2 finishes installing and becomes waiting.
@@ -486,14 +399,14 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
     v2.setState('installed');
 
     auditDeferred.resolve?.();
-    await pending;
+    await new Promise((r) => setTimeout(r, 10));
 
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
+    expect(harness.controller.isOfflineReady()).toBe(true);
     expect(harness.controller.getSnapshot().updateAvailable).toBe(true);
     harness.controller.dispose();
   });
 
-  test('unsubscribed open tab claimed via controllerchange audits active SW and leaves idle', async () => {
+  test('unsubscribed open tab claimed via controllerchange audits active SW silently', async () => {
     const active = createFakeWorker('activated', (msg, port) => {
       if (msg.type === 'GET_OFFLINE_STATUS') {
         port.postMessage({
@@ -513,16 +426,14 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
     harness.controller.init();
     await Promise.resolve();
 
-    expect(harness.controller.getSnapshot().offlineState).toBe('idle');
+    expect(harness.controller.isOfflineReady()).toBe(false);
 
-    // Another tab installs SW and claims this tab
     harness.getRegistrationSpy.mockResolvedValue(reg);
     harness.container.controller = active;
     harness.emitControllerChange();
     await new Promise((r) => setTimeout(r, 10));
 
-    expect(harness.controller.getSnapshot().offlineState).toBe('ready');
-    expect(harness.controller.getSnapshot().activeVersion).toBe('v1');
+    expect(harness.controller.isOfflineReady()).toBe(true);
     harness.controller.dispose();
   });
 
@@ -531,7 +442,7 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
       isProduction: true,
       isSecureContext: true,
       isStandalone: () => false,
-      isIosDevice: () => false,
+      isIosDevice: () => true,
       isOnline: () => true,
       getServiceWorkerContainer() {
         throw new Error('SecurityError');
@@ -548,7 +459,32 @@ describe('PwaController lifecycle, lazy registration, updates, and retries', () 
 
     const ctrl = new PwaController(throwingEnv);
     expect(() => ctrl.init()).not.toThrow();
-    expect(ctrl.getSnapshot().offlineState).toBe('unsupported');
+    expect(ctrl.getSnapshot().installState).toBe('ios-guide');
+    expect(ctrl.isOfflineReady()).toBe(false);
     expect(() => ctrl.dispose()).not.toThrow();
+  });
+
+  test('public UI does not expose internal cache-management or debug offline controls', () => {
+    const uiFiles = [
+      'src/App.tsx',
+      'src/components/PwaBar.tsx',
+      'src/components/ToolLoadErrorBoundary.tsx',
+    ];
+    const forbidden = [
+      'Prepare offline',
+      '准备离线',
+      'Offline ready',
+      '离线就绪',
+      'Offline failed',
+      '离线失败',
+      'onPrepareOffline',
+      'onRetryOffline',
+    ];
+    for (const rel of uiFiles) {
+      const content = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      for (const phrase of forbidden) {
+        expect(content, `${rel} must not contain "${phrase}"`).not.toContain(phrase);
+      }
+    }
   });
 });

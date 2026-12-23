@@ -54,8 +54,8 @@ export class ToolLoadErrorBoundary extends Component<
                 ? '无法加载该工具模块'
                 : 'Could not load this tool module'
               : zh
-                ? '当前离线，该工具尚未缓存'
-                : 'Offline — this tool is not cached yet'}
+                ? '当前处于离线状态'
+                : 'You are currently offline'}
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
             {isOnline
@@ -63,8 +63,8 @@ export class ToolLoadErrorBoundary extends Component<
                 ? '可能是网络波动，或站点刚发布了新版本导致旧页面引用失效。可以重试加载，或刷新页面获取最新版本。'
                 : 'The request failed due to a network issue or a newly deployed version. Retry loading this tool, or reload the page to load the latest version.'
               : zh
-                ? '普通访问默认按需加载。联网后可重试，或在顶部点击“准备离线”以缓存全部工具。'
-                : 'Normal visits load tools on demand. Reconnect to retry, or use “Prepare offline” in the header while online to cache all tools.'}
+                ? '该工具需要联网加载，请在恢复网络连接后点击重试。'
+                : 'This tool needs a network connection to load. Reconnect and try again.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button

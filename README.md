@@ -27,7 +27,7 @@ Tool inputs are processed locally and kept in memory only. Clearing or leaving a
 ## Installable PWA & Offline Mode
 
 - **Lazy by default**: Normal visits do not register a Service Worker and keep standard on-demand chunk loading.
-- **Standalone install & opt-in offline**: Install via the browser prompt (or Safari **Share → Add to Home Screen** on iOS, then open once while online), or click **Prepare offline** in the header to cache all 12 tools—including the tokenizer Web Worker and LLM request converters—for offline cold starts and deep links.
+- **Automatic offline support when installed**: Install via the browser prompt (or Safari **Share → Add to Home Screen** on iOS, then open once while online). Installed sessions silently cache and repair all registered tools—including the tokenizer Web Worker and LLM request converters—for offline cold starts and deep links, without exposing internal cache controls in the UI.
 - **Non-interruptive updates**: New deployments download into a complete versioned bundle and wait natively without calling `skipWaiting()` or reloading open tabs. Save your work, close all `tools.fogapps.com` tabs/windows, and reopen to switch versions.
 
 The route registry (`src/tools/registry.ts`) supplies static pages, canonical URLs, `sitemap.xml`, and closed Service Worker routes; `src/tools/views.ts` maps each registered tool to a lazy-loaded component. See `AGENTS.md` for architecture decisions and development invariants.
