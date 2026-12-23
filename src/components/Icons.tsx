@@ -260,3 +260,36 @@ export function KeyIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+/** 12x12 crisp pixel star for Favorites toggle */
+export function PixelStarIcon({
+  filled,
+  ...props
+}: SVGProps<SVGSVGElement> & { filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" {...props}>
+      <rect x="5" y="1" width="2" height="2" fill="#111111" />
+      <rect x="4" y="3" width="4" height="1" fill="#111111" />
+      <rect x="1" y="4" width="10" height="2" fill="#111111" />
+      <rect x="2" y="6" width="8" height="1" fill="#111111" />
+      <rect x="3" y="7" width="6" height="2" fill="#111111" />
+      <rect x="2" y="9" width="3" height="2" fill="#111111" />
+      <rect x="7" y="9" width="3" height="2" fill="#111111" />
+      {filled ? (
+        <>
+          <rect x="5" y="2" width="2" height="2" fill="#FFB067" />
+          <rect x="2" y="5" width="8" height="1" fill="#FFB067" />
+          <rect x="3" y="6" width="6" height="2" fill="#FFB067" />
+          <rect x="3" y="8" width="2" height="2" fill="#FFB067" />
+          <rect x="7" y="8" width="2" height="2" fill="#FFB067" />
+        </>
+      ) : (
+        <>
+          <rect x="5" y="2" width="2" height="2" fill="#FFFFFF" />
+          <rect x="3" y="5" width="6" height="1" fill="#FFFFFF" />
+          <rect x="4" y="6" width="4" height="2" fill="#FFFFFF" />
+        </>
+      )}
+    </svg>
+  );
+}

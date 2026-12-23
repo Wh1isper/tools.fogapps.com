@@ -52,8 +52,22 @@ export function InspectVerifyTab({
   const [jwksUrl, setJwksUrl] = useState('');
   const [jwksFetching, setJwksFetching] = useState(false);
   const [jwksFetchError, setJwksFetchError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
   const [loadingSample, setLoadingSample] = useState<string | null>(null);
   const [verifyResult, setVerifyResult] = useState<JwsVerifyResult | null>(null);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const inspected = useMemo(() => inspectCompactToken(token), [token]);
   const isSymmetric = inspected.kind === 'jws' && isSymmetricJwsAlg(inspected.alg);
@@ -95,10 +109,23 @@ export function InspectVerifyTab({
   async function handleFetchJwks() {
     const url = jwksUrl.trim();
     if (!url) return;
+    if (!isOnline) {
+      setJwksFetchError(
+        t(
+          locale,
+          'You are currently offline. Fetching a remote JWKS URL requires network access and is never cached. Paste a local JWKS JSON or PEM key below to verify offline.',
+          '当前处于离线状态。拉取远程 JWKS URL 需要网络连接且不会被离线缓存。请在下方直接粘贴本地 JWKS JSON 或 PEM 公钥完成离线验签。',
+        ),
+      );
+      return;
+    }
     setJwksFetching(true);
     setJwksFetchError(null);
     try {
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      const res = await fetch(url, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
@@ -512,25 +539,36 @@ export function InspectVerifyTab({
 
             {/* Optional JWKS URL Fetch helper for asymmetric tokens */}
             {!isSymmetric && (
-              <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-center">
-                <input
-                  type="url"
-                  value={jwksUrl}
-                  onChange={(e) => setJwksUrl(e.target.value)}
-                  placeholder="https://issuer.example.com/.well-known/jwks.json"
-                  aria-label={t(locale, 'JWKS URL', 'JWKS 地址')}
-                  className="neo-input h-9 flex-1 px-3 font-mono text-xs text-ink placeholder:text-ink-subtle"
-                />
-                <button
-                  type="button"
-                  disabled={jwksFetching || !jwksUrl.trim()}
-                  onClick={() => void handleFetchJwks()}
-                  className="neo-btn-sm h-9 cursor-pointer bg-mist-panel px-3.5 text-xs font-extrabold text-ink hover:bg-sky/50"
-                >
-                  {jwksFetching
-                    ? t(locale, 'Fetching...', '拉取中...')
-                    : t(locale, 'Fetch JWKS URL', '拉取 JWKS')}
-                </button>
+              <div className="mt-3.5 flex flex-col gap-1.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input
+                    type="url"
+                    value={jwksUrl}
+                    onChange={(e) => setJwksUrl(e.target.value)}
+                    placeholder="https://issuer.example.com/.well-known/jwks.json"
+                    aria-label={t(locale, 'JWKS URL', 'JWKS 地址')}
+                    className="neo-input h-9 flex-1 px-3 font-mono text-xs text-ink placeholder:text-ink-subtle"
+                  />
+                  <button
+                    type="button"
+                    disabled={jwksFetching || !jwksUrl.trim() || !isOnline}
+                    onClick={() => void handleFetchJwks()}
+                    className="neo-btn-sm h-9 cursor-pointer bg-mist-panel px-3.5 text-xs font-extrabold text-ink hover:bg-sky/50 disabled:cursor-not-allowed disabled:opacity-55"
+                  >
+                    {jwksFetching
+                      ? t(locale, 'Fetching...', '拉取中...')
+                      : !isOnline
+                        ? t(locale, 'Fetch JWKS (Offline)', '拉取 JWKS（离线不可用）')
+                        : t(locale, 'Fetch JWKS URL', '拉取 JWKS')}
+                  </button>
+                </div>
+                <p className="m-0 font-mono text-[11px] text-ink-subtle">
+                  {t(
+                    locale,
+                    'Remote exception: only clicking “Fetch JWKS URL” makes a direct network request, and remote JWKS responses are never cached offline. Local PEM/JWK/JWKS verification works offline.',
+                    '唯一联网例外：仅点击“拉取 JWKS”时会由浏览器直连该远端 URL，响应不会被离线缓存。粘贴本地 PEM / JWK / JWKS 可完全离线验签。',
+                  )}
+                </p>
               </div>
             )}
 

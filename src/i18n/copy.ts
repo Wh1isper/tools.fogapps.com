@@ -49,7 +49,8 @@ export const SITE_COPY = {
       skipToContent: 'Skip to main content',
       allTools: 'All Tools',
       localOnly: 'Local Only',
-      localOnlyTitle: 'Runs 100% locally in your browser via Web APIs and Web Crypto',
+      localOnlyTitle:
+        'Processes inputs locally via Web APIs and Web Crypto (explicit JWKS URL fetch in JWT is the only remote request)',
       languageGroupLabel: 'Language selector',
       backToMainSite: 'fogapps.com',
     },
@@ -83,7 +84,8 @@ export const SITE_COPY = {
       skipToContent: '跳到正文内容',
       allTools: '全部工具',
       localOnly: '纯本地',
-      localOnlyTitle: '全部计算均在浏览器本地通过 Web API 与 Web Crypto 完成',
+      localOnlyTitle:
+        '全部计算均在浏览器本地完成（仅 JWT 中手动点击拉取远程 JWKS URL 时发起网络请求）',
       languageGroupLabel: '语言切换',
       backToMainSite: 'fogapps.com',
     },

@@ -1,8 +1,18 @@
-import { Suspense, useEffect, useState, type MouseEvent } from 'react';
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from 'react';
 import { HubPage } from './components/HubPage';
 import { PixelFogEmblem, PixelShieldIcon } from './components/Icons';
 import { NotFoundPage } from './components/NotFoundPage';
+import { PwaHeaderControls, PwaNoticeBanners } from './components/PwaBar';
 import { StableText } from './components/StableText';
+import { ToolLoadErrorBoundary } from './components/ToolLoadErrorBoundary';
 import { SITE_COPY } from './i18n/copy';
 import {
   parseLocale,
@@ -11,23 +21,61 @@ import {
   syncDocumentMeta,
   type Locale,
 } from './i18n/locale';
+import { createPreferencesStore } from './lib/preferences';
+import { createBrowserPwaController } from './pwa/controller';
 import { getPageSeo, normalizeRoutePath } from './seo/site';
-import { CATEGORY_LABELS, TOOL_REGISTRY, findToolByPath } from './tools/registry';
-import { TOOL_VIEWS } from './tools/views';
+import { CATEGORY_LABELS, TOOL_REGISTRY, findToolByPath, type ToolId } from './tools/registry';
+import { TOOL_LOADERS } from './tools/views';
+
+const preferencesStore = createPreferencesStore();
+
+const pwaController = createBrowserPwaController({
+  readOfflineOptIn: () => preferencesStore.getSnapshot().offlineOptIn,
+  persistOfflineOptIn: () => {
+    preferencesStore.setOfflineOptIn(true);
+  },
+});
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>(resolveInitialLocale);
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? normalizeRoutePath(window.location.pathname) : '/',
   );
+  const [retryNonce, setRetryNonce] = useState(0);
+
+  const preferences = useSyncExternalStore(
+    preferencesStore.subscribe,
+    preferencesStore.getSnapshot,
+    preferencesStore.getSnapshot,
+  );
+
+  const pwaSnapshot = useSyncExternalStore(
+    pwaController.subscribe,
+    pwaController.getSnapshot,
+    pwaController.getSnapshot,
+  );
 
   const copy = SITE_COPY[locale];
   const activeTool = findToolByPath(pathname);
-  const ActiveView = activeTool ? TOOL_VIEWS[activeTool.id] : null;
+  const activeToolId = activeTool?.id ?? null;
+  const ActiveView = useMemo(
+    () => (activeToolId ? lazy(TOOL_LOADERS[activeToolId]) : null),
+    [activeToolId, retryNonce],
+  );
+
+  useEffect(() => {
+    const stopPrefsSync = preferencesStore.startSync();
+    pwaController.init();
+    return () => {
+      stopPrefsSync();
+      pwaController.dispose();
+    };
+  }, []);
 
   useEffect(() => {
     function handlePopState() {
       setPathname(normalizeRoutePath(window.location.pathname));
+      setRetryNonce(0);
       const queryLang = parseLocale(new URLSearchParams(window.location.search).get('lang'));
       if (queryLang) {
         setLocale(queryLang);
@@ -36,6 +84,13 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    if (!activeToolId) {
+      return;
+    }
+    preferencesStore.recordRecent(activeToolId);
+  }, [activeToolId]);
 
   useEffect(() => {
     const seo = getPageSeo(pathname, locale);
@@ -58,6 +113,10 @@ export default function App() {
     persistLocale(nextLocale);
   }
 
+  function handleToggleFavorite(id: ToolId) {
+    preferencesStore.toggleFavorite(id);
+  }
+
   function navigate(targetPath: string) {
     const normalized = normalizeRoutePath(targetPath);
     if (normalized === pathname) return;
@@ -65,6 +124,7 @@ export default function App() {
     url.pathname = normalized;
     window.history.pushState(null, '', url.toString());
     setPathname(normalized);
+    setRetryNonce(0);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
@@ -77,7 +137,7 @@ export default function App() {
   }
 
   return (
-    <div className="dot-grid-canvas flex min-h-screen flex-col overflow-x-clip text-ink">
+    <div className="dot-grid-canvas flex min-h-dvh flex-col overflow-x-clip text-ink">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:border-2 focus:border-ink focus:bg-mint focus:px-3 focus:py-1.5 focus:text-sm focus:font-bold focus:text-ink"
@@ -85,12 +145,12 @@ export default function App() {
         {copy.nav.skipToContent}
       </a>
 
-      {/* Shared Persistent Header */}
+      {/* Shared Persistent Header with additive mobile safe-area insets */}
       <header
         data-testid="site-header"
-        className="w-full border-b-2 border-ink bg-white/95 backdrop-blur-xs"
+        className="safe-top safe-x w-full border-b-2 border-ink bg-white/95 backdrop-blur-xs"
       >
-        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
           {/* Left: Brand Breadcrumb */}
           <div className="flex min-w-0 items-center gap-2">
             <a
@@ -128,7 +188,7 @@ export default function App() {
               id="tool-navigation"
               value={activeTool?.path ?? '/'}
               onChange={(e) => navigate(e.target.value)}
-              className="neo-input h-9 w-full max-w-full px-2 text-sm font-bold sm:w-56"
+              className="neo-input h-9 w-full max-w-full px-2 text-sm font-bold sm:w-52"
             >
               <option value="/">{locale === 'zh' ? '全部工具' : 'All tools'}</option>
               {Object.entries(CATEGORY_LABELS).map(([key, label]) => {
@@ -146,11 +206,25 @@ export default function App() {
             </select>
           </nav>
 
-          {/* Right: Local Only Badge + Language Switch */}
-          <div className="order-2 flex shrink-0 items-center gap-2 sm:order-3">
+          {/* Right: PWA Controls + Local Only Badge + Language Switch */}
+          <div className="order-2 flex flex-wrap items-center justify-end gap-2 sm:order-3">
+            <PwaHeaderControls
+              locale={locale}
+              snapshot={pwaSnapshot}
+              onInstall={() => {
+                void pwaController.promptInstall();
+              }}
+              onToggleIosGuide={() => {
+                pwaController.setIosGuideOpen(!pwaSnapshot.iosGuideOpen);
+              }}
+              onPrepareOffline={() => {
+                void pwaController.prepareOffline();
+              }}
+            />
+
             <div
               title={copy.nav.localOnlyTitle}
-              className="hidden h-[30px] items-center gap-1.5 border-2 border-ink bg-mint-soft px-2.5 font-mono text-[11px] font-extrabold text-ink shadow-[2px_2px_0_#111111] md:inline-flex"
+              className="hidden h-[30px] items-center gap-1.5 border-2 border-ink bg-mint-soft px-2.5 font-mono text-[11px] font-extrabold text-ink shadow-[2px_2px_0_#111111] lg:inline-flex"
             >
               <PixelShieldIcon className="h-3.5 w-3.5 shrink-0" />
               <StableText
@@ -195,25 +269,51 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main
-        id="main-content"
-        className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
-      >
-        {pathname === '/' && <HubPage locale={locale} onNavigate={navigate} />}
-        {ActiveView && (
-          <Suspense fallback={<p role="status">{locale === 'zh' ? '加载中…' : 'Loading…'}</p>}>
-            <ActiveView locale={locale} />
-          </Suspense>
-        )}
-        {pathname !== '/' && !activeTool && (
-          <NotFoundPage locale={locale} pathname={pathname} onNavigate={navigate} />
-        )}
+      <PwaNoticeBanners
+        locale={locale}
+        snapshot={pwaSnapshot}
+        onDismissIosGuide={() => pwaController.setIosGuideOpen(false)}
+        onRetryOffline={() => {
+          void pwaController.prepareOffline();
+        }}
+      />
+
+      {/* Main Content: safe-x sits on outer wrapper so inner px-* stays intact */}
+      <main id="main-content" className="safe-x w-full flex-1">
+        <div className="mx-auto w-full max-w-[1160px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {pathname === '/' && (
+            <HubPage
+              locale={locale}
+              favorites={preferences.favorites}
+              recents={preferences.recents}
+              onToggleFavorite={handleToggleFavorite}
+              onNavigate={navigate}
+            />
+          )}
+          {ActiveView && (
+            <ToolLoadErrorBoundary
+              key={`${pathname}:${retryNonce}`}
+              locale={locale}
+              isOnline={pwaSnapshot.isOnline}
+              onRetry={() => setRetryNonce((n) => n + 1)}
+              onNavigateHome={() => navigate('/')}
+            >
+              <Suspense
+                fallback={<p role="status">{locale === 'zh' ? '加载中…' : 'Loading…'}</p>}
+              >
+                <ActiveView locale={locale} />
+              </Suspense>
+            </ToolLoadErrorBoundary>
+          )}
+          {pathname !== '/' && !activeTool && (
+            <NotFoundPage locale={locale} pathname={pathname} onNavigate={navigate} />
+          )}
+        </div>
       </main>
 
-      {/* Grounded Footer */}
-      <footer className="w-full border-t-2 border-ink/15 py-4">
-        <div className="mx-auto flex max-w-[1160px] flex-col items-start justify-between gap-2 px-4 font-mono text-xs text-ink-subtle sm:flex-row sm:items-center sm:px-6 lg:px-8">
+      {/* Grounded Footer: safe-bottom sits on outer wrapper so inner py-4 stays intact */}
+      <footer className="safe-x safe-bottom w-full border-t-2 border-ink/15">
+        <div className="mx-auto flex max-w-[1160px] flex-col items-start justify-between gap-2 px-4 py-4 font-mono text-xs text-ink-subtle sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span lang="en" className="font-bold text-ink">
               Wh1isper · tools.fogapps.com

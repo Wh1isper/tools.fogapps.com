@@ -22,7 +22,15 @@ Local-only developer utilities by [Wh1isper](https://fogapps.com). Convert data 
 - **Tokenizer (`/tokenizer`)**: Compare cl100k_base and o200k_base in a local web worker. Accepts 128 KiB of UTF-8 input, shows up to 300 pieces per encoding and allows copying all IDs. Text counts exclude provider framing and billing overhead.
 - **LLM requests (`/messages`)**: Use `@zenmux/rosetta-ai` to convert text and completed client function calls with matching IDs between OpenAI Chat Completions, Responses, Anthropic Messages and Gemini SDK generateContent requests. Gemini uses `config`, not the REST request shape. Provide the destination model and, for Anthropic, an explicit token limit. Unsupported fields are rejected. Review instruction priority, tool result wrapping and streaming options before sending. No model API is called.
 
-Tool inputs are processed locally. The JWT viewer can fetch a public JWKS URL when explicitly requested. Clearing the page or leaving it discards input. The route registry supplies static pages, canonical URLs, and the sitemap; `src/tools/views.ts` maps each registered tool to a lazy-loaded component.
+Tool inputs are processed locally and kept in memory only. Clearing or leaving a page discards inputs. Favorites and recent tools store only validated tool IDs in `localStorage`. The sole remote network exception is the explicit **Fetch JWKS URL** action inside the JWT workbench, which connects directly from your browser and is never cached offline.
+
+## Installable PWA & Offline Mode
+
+- **Lazy by default**: Normal visits do not register a Service Worker and keep standard on-demand chunk loading.
+- **Standalone install & opt-in offline**: Install via the browser prompt (or Safari **Share → Add to Home Screen** on iOS, then open once while online), or click **Prepare offline** in the header to cache all 12 tools—including the tokenizer Web Worker and LLM request converters—for offline cold starts and deep links.
+- **Non-interruptive updates**: New deployments download into a complete versioned bundle and wait natively without calling `skipWaiting()` or reloading open tabs. Save your work, close all `tools.fogapps.com` tabs/windows, and reopen to switch versions.
+
+The route registry (`src/tools/registry.ts`) supplies static pages, canonical URLs, `sitemap.xml`, and closed Service Worker routes; `src/tools/views.ts` maps each registered tool to a lazy-loaded component. See `AGENTS.md` for architecture decisions and development invariants.
 
 ## Local Development
 
@@ -37,7 +45,7 @@ pnpm dev
 pnpm verify
 ```
 
-Runs TypeScript typechecking (`pnpm typecheck`), Vitest unit tests (`pnpm test`), a production Vite build (`pnpm build`), and static HTML and sitemap checks (`pnpm verify:dist`).
+Runs TypeScript typechecking (`pnpm typecheck`), Vitest unit tests (`pnpm test`), a production Vite build (`pnpm build`), and static SEO + PWA bundle checks (`pnpm verify:dist`).
 
 ## Deployment
 

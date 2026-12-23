@@ -1,24 +1,24 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import type { ComponentType } from 'react';
 import type { Locale } from '../i18n/locale';
 import type { ToolId } from './registry';
 
+export type ToolViewComponent = ComponentType<{ locale: Locale }>;
+export type ToolLoader = () => Promise<{ default: ToolViewComponent }>;
+
 // Keep metadata independent of React so the static renderer can consume the registry.
 // Every registered route must have an entry here; each import forms a route-level chunk.
-export const TOOL_VIEWS: Record<ToolId, LazyExoticComponent<ComponentType<{ locale: Locale }>>> = {
-  base64: lazy(() =>
+export const TOOL_LOADERS: Record<ToolId, ToolLoader> = {
+  base64: () =>
     import('../components/Base64Tool').then((module) => ({ default: module.Base64Tool })),
-  ),
-  jwt: lazy(() =>
-    import('../components/jwt/JwtTool').then((module) => ({ default: module.JwtTool })),
-  ),
-  sse: lazy(() => import('../components/SseTool')),
-  'prompt-diff': lazy(() => import('../components/PromptDiffTool')),
-  data: lazy(() => import('../components/DataTool')),
-  time: lazy(() => import('../components/TimeTool')),
-  ids: lazy(() => import('../components/IdsTool')),
-  schema: lazy(() => import('../components/SchemaTool')),
-  trace: lazy(() => import('../components/TraceTool')),
-  mcp: lazy(() => import('../components/McpTool')),
-  tokenizer: lazy(() => import('../components/TokenizerTool')),
-  messages: lazy(() => import('../components/MessagesTool')),
+  jwt: () => import('../components/jwt/JwtTool').then((module) => ({ default: module.JwtTool })),
+  sse: () => import('../components/SseTool'),
+  'prompt-diff': () => import('../components/PromptDiffTool'),
+  data: () => import('../components/DataTool'),
+  time: () => import('../components/TimeTool'),
+  ids: () => import('../components/IdsTool'),
+  schema: () => import('../components/SchemaTool'),
+  trace: () => import('../components/TraceTool'),
+  mcp: () => import('../components/McpTool'),
+  tokenizer: () => import('../components/TokenizerTool'),
+  messages: () => import('../components/MessagesTool'),
 };

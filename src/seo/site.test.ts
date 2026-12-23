@@ -126,4 +126,10 @@ describe('SEO site metadata, sitemap, and static HTML generation', () => {
     expect(missingEn.canonicalUrl).toBeNull();
     expect(missingEn.robots).toBe('noindex');
   });
+
+  test('injects fogapps-build meta when buildVersion is supplied without altering canonicals', () => {
+    const stamped = renderRouteHtml(TEMPLATE_HTML, '/base64', '0123456789abcdef');
+    expect(stamped).toContain('<meta name="fogapps-build" content="0123456789abcdef" />');
+    expect(stamped).toContain('<link rel="canonical" href="https://tools.fogapps.com/base64" />');
+  });
 });

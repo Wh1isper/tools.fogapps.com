@@ -310,7 +310,11 @@ export function renderStaticFallbackHtml(pathname: string): string {
  * per-route canonical, title, description, OG/Twitter tags, optional robots meta,
  * and pre-JS visible HTML content inside #root.
  */
-export function renderRouteHtml(templateHtml: string, pathname: string): string {
+export function renderRouteHtml(
+  templateHtml: string,
+  pathname: string,
+  buildVersion?: string,
+): string {
   const seo = getPageSeo(pathname, 'en');
   let html = templateHtml;
 
@@ -330,10 +334,17 @@ export function renderRouteHtml(templateHtml: string, pathname: string): string 
     html = html.replace(/\s*<link\s+rel="canonical"[\s\S]*?\/>/, '');
   }
 
+  const extraHeadMeta: string[] = [];
+  if (buildVersion) {
+    extraHeadMeta.push(`<meta name="fogapps-build" content="${escapeHtml(buildVersion)}" />`);
+  }
   if (seo.robots) {
+    extraHeadMeta.push(`<meta name="robots" content="${escapeHtml(seo.robots)}" />`);
+  }
+  if (extraHeadMeta.length > 0) {
     html = html.replace(
       /<meta\s+name="author"[\s\S]*?\/>/,
-      (match) => `${match}\n    <meta name="robots" content="${escapeHtml(seo.robots!)}" />`,
+      (match) => `${match}\n    ${extraHeadMeta.join('\n    ')}`,
     );
   }
 

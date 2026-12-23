@@ -10,6 +10,32 @@ function readDist(relativePath) {
   return fs.readFileSync(fullPath, 'utf8');
 }
 
+function readDistBuffer(relativePath) {
+  const fullPath = path.join(distDir, relativePath);
+  assert.ok(fs.existsSync(fullPath), `Expected dist/${relativePath} to exist`);
+  return fs.readFileSync(fullPath);
+}
+
+function listFilesRecursive(dir, baseDir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listFilesRecursive(full, baseDir));
+    } else if (entry.isFile()) {
+      out.push(`/${path.relative(baseDir, full).split(path.sep).join('/')}`);
+    }
+  }
+  return out.sort();
+}
+
+function readPngDimensions(buf, label) {
+  const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.ok(buf.length >= 24 && buf.subarray(0, 8).equals(pngSig), `${label} must be a valid PNG`);
+  assert.equal(buf.subarray(12, 16).toString('ascii'), 'IHDR', `${label} missing IHDR chunk`);
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
 // 1. Validate dist/sitemap.xml
 const sitemap = readDist('sitemap.xml');
 assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
@@ -39,7 +65,7 @@ assert.ok(
   'robots.txt must point to https://tools.fogapps.com/sitemap.xml',
 );
 
-// 3. Validate every registry-derived page, plus fixed markers for established routes.
+// 3. Validate every registry-derived page, plus fixed markers, PWA tags, and build version sync.
 const markers = {
   '/': ['Developer tools in your browser', 'href="/base64"', 'href="/jwt"'],
   '/base64': ['Base64 Workbench', 'RFC 4648', 'href="/"', 'href="/jwt"'],
@@ -58,6 +84,7 @@ const routeChecks = paths.map((route) => ({
 
 const seenTitles = new Set();
 const seenDescriptions = new Set();
+let expectedBuildVersion = null;
 
 for (const check of routeChecks) {
   const html = readDist(check.file);
@@ -69,6 +96,30 @@ for (const check of routeChecks) {
     html.includes(`<meta property="og:url" content="${check.canonical}" />`),
     `dist/${check.file} missing matching og:url ${check.canonical}`,
   );
+  assert.ok(
+    html.includes('viewport-fit=cover'),
+    `dist/${check.file} must include viewport-fit=cover for mobile safe areas`,
+  );
+  assert.ok(
+    html.includes('<link rel="manifest" href="/manifest.webmanifest" />'),
+    `dist/${check.file} missing manifest link`,
+  );
+  assert.ok(
+    html.includes('<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />'),
+    `dist/${check.file} missing apple-touch-icon link`,
+  );
+
+  const buildVersion = html.match(/<meta name="fogapps-build" content="([a-f0-9]{16})" \/>/)?.[1];
+  assert.ok(buildVersion, `dist/${check.file} missing 16-char hex fogapps-build meta`);
+  if (expectedBuildVersion === null) {
+    expectedBuildVersion = buildVersion;
+  } else {
+    assert.equal(
+      buildVersion,
+      expectedBuildVersion,
+      `dist/${check.file} has mismatched fogapps-build version`,
+    );
+  }
 
   const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
   const desc = html.match(/<meta name="description" content="([^"]+)" \/>/)?.[1];
@@ -103,7 +154,89 @@ assert.ok(
   'dist/404.html must include useful fallback message',
 );
 assert.ok(notFoundHtml.includes('href="/"'), 'dist/404.html must link back to /');
+assert.ok(
+  notFoundHtml.includes(`<meta name="fogapps-build" content="${expectedBuildVersion}" />`),
+  'dist/404.html must share the same fogapps-build version',
+);
+
+// 5. Validate dist/manifest.webmanifest and pixel PNG icons
+const manifest = JSON.parse(readDist('manifest.webmanifest'));
+assert.equal(manifest.display, 'standalone', 'manifest.display must be standalone');
+assert.equal(manifest.start_url, '/', 'manifest.start_url must be /');
+assert.equal(manifest.scope, '/', 'manifest.scope must be /');
+assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3, 'manifest must declare icons');
+
+const purposes = new Set();
+const sizes = new Set();
+for (const icon of manifest.icons) {
+  assert.ok(icon.src.startsWith('/icons/'), `Icon must live under /icons/: ${icon.src}`);
+  const [w, h] = icon.sizes.split('x').map(Number);
+  const dims = readPngDimensions(readDistBuffer(icon.src.slice(1)), icon.src);
+  assert.equal(dims.width, w, `${icon.src} width mismatch`);
+  assert.equal(dims.height, h, `${icon.src} height mismatch`);
+  purposes.add(icon.purpose);
+  sizes.add(icon.sizes);
+}
+assert.ok(sizes.has('192x192'), 'manifest must include a 192x192 icon');
+assert.ok(sizes.has('512x512'), 'manifest must include a 512x512 icon');
+assert.ok(purposes.has('maskable'), 'manifest must include a maskable icon');
+
+const appleIconDims = readPngDimensions(
+  readDistBuffer('icons/apple-touch-icon.png'),
+  '/icons/apple-touch-icon.png',
+);
+assert.equal(appleIconDims.width, 180, 'apple-touch-icon.png must be 180x180');
+assert.equal(appleIconDims.height, 180, 'apple-touch-icon.png must be 180x180');
+
+// 6. Validate dist/sw.js embedded closed manifest, version sync, and no skipWaiting
+const swCode = readDist('sw.js');
+assert.ok(!swCode.includes('skipWaiting'), 'sw.js must never call skipWaiting');
+assert.ok(
+  swCode.includes(`"${expectedBuildVersion}"`),
+  'sw.js must embed the exact same fogapps-build version as built HTML files',
+);
+assert.ok(
+  !swCode.includes('"/404.html"'),
+  'sw.js required manifest must not include /404.html (Cloudflare redirect/404 quirk)',
+);
+
+const actualAssets = listFilesRecursive(path.join(distDir, 'assets'), distDir);
+assert.ok(actualAssets.length > 0, 'Expected built assets in dist/assets');
+for (const assetUrl of actualAssets) {
+  assert.ok(
+    swCode.includes(`"${assetUrl}"`),
+    `sw.js closed manifest missing built asset ${assetUrl}`,
+  );
+}
+assert.ok(
+  actualAssets.some((url) => url.includes('tokenizer.worker-')),
+  'Expected tokenizer.worker chunk in dist/assets',
+);
+assert.ok(
+  actualAssets.some((url) => url.includes('MessagesTool-')),
+  'Expected MessagesTool chunk in dist/assets',
+);
+
+for (const route of paths) {
+  assert.ok(
+    swCode.includes(`"${route}"`),
+    `sw.js closed manifest missing canonical route ${route}`,
+  );
+}
+for (const requiredStatic of [
+  '/favicon.svg',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/icons/apple-touch-icon.png',
+]) {
+  assert.ok(
+    swCode.includes(`"${requiredStatic}"`),
+    `sw.js closed manifest missing static asset ${requiredStatic}`,
+  );
+}
 
 console.log(
-  `dist SEO verification passed for ${paths.length} canonical routes, sitemap, robots and 404`,
+  `dist SEO + PWA verification passed for ${paths.length} canonical routes, ${actualAssets.length} assets, build ${expectedBuildVersion}, manifest, icons, sw.js, sitemap, robots and 404`,
 );
