@@ -300,9 +300,12 @@ export default function App({
         data-testid="site-header"
         className="safe-top safe-x w-full border-b-2 border-ink bg-white/95 backdrop-blur-xs"
       >
-        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
-          {/* Left: Brand Breadcrumb */}
-          <div dir="ltr" className="flex shrink-0 items-center gap-2">
+        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-3 lg:px-8">
+          {/* Start: Brand Breadcrumb */}
+          <div
+            dir="ltr"
+            className="order-1 flex shrink-0 items-center gap-2 lg:order-none lg:col-start-1 lg:row-start-1 lg:justify-self-start"
+          >
             <a
               href={fogappsHref}
               lang="en"
@@ -329,7 +332,7 @@ export default function App({
           {/* Compact accessible select remains keyboard-friendly at every viewport size. */}
           <nav
             aria-label={messages.nav.toolNavigation}
-            className="order-3 w-full sm:order-2 sm:w-auto"
+            className="order-3 w-full lg:order-none lg:col-start-2 lg:row-start-1 lg:w-52 lg:justify-self-center"
           >
             <label className="sr-only" htmlFor="tool-navigation">
               {messages.nav.chooseTool}
@@ -344,12 +347,13 @@ export default function App({
               options={[{ value: HUB_SELECT_VALUE, label: messages.nav.allTools }]}
               groups={navGroups}
               ariaLabel={messages.nav.chooseTool}
-              className="h-9 w-full sm:w-52"
+              contentAlign="center"
+              className="h-9 w-full"
             />
           </nav>
 
-          {/* Right: PWA Controls + Local Only Badge + Language Switcher */}
-          <div className="order-2 flex shrink-0 items-center justify-end gap-2 sm:order-3">
+          {/* End: PWA Controls + Local Only Badge + Language Switcher */}
+          <div className="order-2 ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 lg:order-none lg:col-start-3 lg:row-start-1 lg:ms-0 lg:justify-self-end">
             <PwaHeaderControls
               messages={messages}
               snapshot={pwaSnapshot}
@@ -363,7 +367,7 @@ export default function App({
 
             <div
               title={messages.nav.localOnlyTitle}
-              className="hidden h-[30px] items-center gap-1.5 border-2 border-ink bg-mint-soft px-2.5 font-mono text-[11px] font-extrabold text-ink shadow-[2px_2px_0_#111111] lg:inline-flex"
+              className="hidden h-[30px] shrink-0 items-center gap-1.5 border-2 border-ink bg-mint-soft px-2.5 font-mono text-[11px] font-extrabold text-ink shadow-[2px_2px_0_#111111] xl:inline-flex"
             >
               <PixelShieldIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="whitespace-nowrap">{messages.nav.localOnly}</span>

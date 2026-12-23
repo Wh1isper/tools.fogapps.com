@@ -103,13 +103,13 @@ export function LanguageSwitcher({
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="z-50 min-w-[13.5rem] max-w-[min(calc(100vw-16px),18rem)] overflow-hidden border-2 border-ink bg-white shadow-[4px_4px_0_#111111]"
+          className="z-50 max-h-[min(19rem,var(--radix-select-content-available-height))] min-w-[13.5rem] max-w-[min(calc(100vw-16px),18rem)] overflow-hidden border-2 border-ink bg-white shadow-[4px_4px_0_#111111]"
         >
           <SelectPrimitive.ScrollUpButton className="flex h-6 cursor-default items-center justify-center border-b border-ink/20 bg-mist-panel text-ink">
             <PixelChevronUpIcon className="h-3 w-3" />
           </SelectPrimitive.ScrollUpButton>
 
-          <SelectPrimitive.Viewport className="max-h-[min(19rem,var(--radix-select-content-available-height))] overflow-y-auto p-1">
+          <SelectPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto p-1">
             <SelectPrimitive.Item value="auto" className={ITEM_CLASS}>
               <SelectPrimitive.ItemText>
                 <span className="block break-words whitespace-normal">{followBrowserLabel}</span>

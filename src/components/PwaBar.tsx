@@ -25,7 +25,7 @@ export function PwaHeaderControls({
         <button
           type="button"
           onClick={onInstall}
-          className="neo-btn-sm inline-flex h-[30px] cursor-pointer items-center gap-1 bg-sky px-2.5 font-mono text-[11px] font-extrabold text-ink hover:bg-sky-soft"
+          className="neo-btn-sm inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1 bg-sky px-2.5 font-mono text-[11px] font-extrabold whitespace-nowrap text-ink hover:bg-sky-soft"
         >
           <DownloadIcon className="h-3.5 w-3.5 shrink-0" />
           <span>{messages.pwa.install}</span>
@@ -37,7 +37,7 @@ export function PwaHeaderControls({
           type="button"
           aria-expanded={snapshot.iosGuideOpen}
           onClick={onToggleIosGuide}
-          className="neo-btn-sm inline-flex h-[30px] cursor-pointer items-center gap-1 bg-sky-soft px-2.5 font-mono text-[11px] font-extrabold text-ink hover:bg-sky"
+          className="neo-btn-sm inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1 bg-sky-soft px-2.5 font-mono text-[11px] font-extrabold whitespace-nowrap text-ink hover:bg-sky"
         >
           <span>{messages.pwa.installIos}</span>
         </button>

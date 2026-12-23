@@ -57,6 +57,14 @@
   }
 }
 
+/* Avoid double scrollbar compensation when html already reserves a stable gutter. */
+@supports (scrollbar-gutter: stable) {
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+
 @layer components {
   /* Apply on outer wrappers without conflicting Tailwind padding on the same axis. */
   .safe-top {

@@ -59,13 +59,14 @@ export interface PixelSelectProps<T extends string = string> {
   placeholder?: string;
   disabled?: boolean;
   dir?: 'ltr' | 'rtl';
+  contentAlign?: 'start' | 'center' | 'end';
   className?: string;
   contentClassName?: string;
   testId?: string;
 }
 
 const ITEM_CLASS =
-  'relative flex w-full cursor-pointer select-none items-start justify-between gap-2.5 px-2.5 py-2 text-start text-xs leading-snug font-bold text-ink outline-none sm:text-[13px] ' +
+  'relative flex w-full cursor-pointer select-none items-start justify-between gap-2.5 px-2.5 py-2 text-start text-xs leading-snug font-bold whitespace-normal break-words text-ink outline-none sm:text-[13px] [&>span:first-child]:min-w-0 ' +
   'data-[highlighted]:bg-mint-soft data-[highlighted]:text-ink data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2 data-[highlighted]:outline-ink ' +
   'data-[state=checked]:bg-mint data-[state=checked]:font-black data-[state=checked]:data-[highlighted]:bg-mint-hover ' +
   'data-[disabled]:cursor-not-allowed data-[disabled]:bg-mist-panel data-[disabled]:text-ink-subtle data-[disabled]:line-through data-[disabled]:opacity-55';
@@ -77,9 +78,7 @@ function SelectOptionRow<T extends string>({ option }: { option: SelectOption<T>
       disabled={option.disabled}
       className={ITEM_CLASS}
     >
-      <SelectPrimitive.ItemText>
-        <span className="block break-words whitespace-normal">{option.label}</span>
-      </SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center">
         <PixelCheckIcon className="h-3 w-3 text-ink" />
       </SelectPrimitive.ItemIndicator>
@@ -103,6 +102,7 @@ export function PixelSelect<T extends string = string>({
   placeholder,
   disabled,
   dir,
+  contentAlign = 'start',
   className = '',
   contentClassName = '',
   testId,
@@ -134,15 +134,16 @@ export function PixelSelect<T extends string = string>({
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content
           position="popper"
+          align={contentAlign}
           sideOffset={6}
           collisionPadding={8}
-          className={`z-50 min-w-[var(--radix-select-trigger-width)] max-w-[min(calc(100vw-16px),24rem)] overflow-hidden border-2 border-ink bg-white shadow-[4px_4px_0_#111111] ${contentClassName}`}
+          className={`z-50 max-h-[min(18rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(calc(100vw-16px),24rem)] overflow-hidden border-2 border-ink bg-white shadow-[4px_4px_0_#111111] ${contentClassName}`}
         >
           <SelectPrimitive.ScrollUpButton className="flex h-6 cursor-default items-center justify-center border-b border-ink/20 bg-mist-panel text-ink">
             <PixelChevronUpIcon className="h-3 w-3" />
           </SelectPrimitive.ScrollUpButton>
 
-          <SelectPrimitive.Viewport className="max-h-[min(18rem,var(--radix-select-content-available-height))] overflow-y-auto p-1">
+          <SelectPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto p-1">
             {options?.map((option) => (
               <SelectOptionRow key={option.value} option={option} />
             ))}
