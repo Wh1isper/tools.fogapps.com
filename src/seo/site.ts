@@ -9,6 +9,7 @@ import {
 } from '../i18n/locale';
 import { TOOL_REGISTRY, findToolById, type ToolAccent, type ToolId } from '../tools/registry';
 import {
+  BLOG_URL,
   FOGAPPS_ORIGIN,
   OFFLINE_SHELL_URL,
   SITE_ORIGIN,
@@ -25,6 +26,7 @@ import {
 } from './urls';
 
 export {
+  BLOG_URL,
   FOGAPPS_ORIGIN,
   OFFLINE_SHELL_URL,
   SITE_ORIGIN,
@@ -151,9 +153,10 @@ function renderStaticShell(
     <div class="mx-auto flex max-w-[1160px] flex-col gap-3 px-4 font-mono text-xs text-ink-subtle sm:px-6 lg:px-8">
       <div class="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
         <div><span lang="en" dir="ltr" class="font-bold text-ink">Wh1isper · tools.fogapps.com</span> / ${escapeHtml(msg.footer.note)}</div>
-        <div lang="en" dir="ltr" class="flex items-center gap-4">
-          <a href="${escapeHtml(fogappsHref)}" class="text-ink-muted">fogapps.com</a>
-          <a href="https://github.com/Wh1isper/tools.fogapps.com" class="text-ink-muted">GitHub</a>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <a href="${escapeHtml(fogappsHref)}" lang="en" dir="ltr" class="text-ink-muted underline-offset-4 hover:text-ink hover:underline">fogapps.com</a>
+          <a href="${escapeHtml(BLOG_URL)}" hreflang="zh-Hans" target="_blank" rel="noopener noreferrer" class="text-ink-muted underline-offset-4 hover:text-ink hover:underline">${escapeHtml(msg.footer.blogLink)}</a>
+          <a href="https://github.com/Wh1isper/tools.fogapps.com" lang="en" dir="ltr" target="_blank" rel="noopener noreferrer" class="text-ink-muted underline-offset-4 hover:text-ink hover:underline">GitHub</a>
         </div>
       </div>
       ${localeLinksHtml}

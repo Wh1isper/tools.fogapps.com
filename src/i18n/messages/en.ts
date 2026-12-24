@@ -94,6 +94,7 @@ export interface ShellMessages {
   };
   footer: {
     note: string;
+    blogLink: string;
   };
 }
 
@@ -381,6 +382,7 @@ const en: AppMessages = {
   },
   footer: {
     note: 'Local processing · No login',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...enCore,

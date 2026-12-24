@@ -257,6 +257,7 @@ const zhCn: AppMessages = {
   },
   footer: {
     note: '本地处理 · 无需登录',
+    blogLink: '博客',
   },
   workbenches: {
     ...core,

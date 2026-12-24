@@ -87,6 +87,7 @@ const UNIVERSAL_PROTOCOL_KEYS = new Set<string>([
  */
 const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> = {
   de: new Set([
+    'footer.blogLink',
     'tools.base64.highlights[0]',
     'tools.ids.navLabel',
     'tools.ids.highlights[0]',
@@ -118,6 +119,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.tokenizer.diffHelp',
   ]),
   es: new Set([
+    'footer.blogLink',
     'tools.ids.navLabel',
     'tools.prompt-diff.navLabel',
     'tools.tokenizer.navLabel',
@@ -134,6 +136,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.tokenizer.tokensUnit',
   ]),
   fr: new Set([
+    'footer.blogLink',
     'tools.trace.highlights[1]',
     'workbenches.base64.formatLabel',
     'workbenches.base64.variantStandard',
@@ -153,6 +156,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.time.optionNumber',
   ]),
   'pt-br': new Set([
+    'footer.blogLink',
     'tools.ids.navLabel',
     'tools.schema.highlights[1]',
     'tools.trace.highlights[1]',
@@ -169,6 +173,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.tokenizer.tokensUnit',
   ]),
   it: new Set([
+    'footer.blogLink',
     'tools.tokenizer.navLabel',
     'workbenches.base64.fileDecodeTitle',
     'workbenches.base64.paddingLabel',
@@ -187,6 +192,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.schema.outputLabel',
   ]),
   id: new Set([
+    'footer.blogLink',
     'tools.base64.highlights[2]',
     'tools.data.highlights[0]',
     'tools.ids.navLabel',
@@ -211,6 +217,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.sse.dataSummary',
   ]),
   vi: new Set([
+    'footer.blogLink',
     'tools.ids.highlights[0]',
     'tools.tokenizer.navLabel',
     'workbenches.jwt.compact.header',
@@ -220,7 +227,7 @@ const LOCALE_COGNATE_ALLOWLIST: Partial<Record<LocaleId, ReadonlySet<string>>> =
     'workbenches.jwt.keys.privateJwk',
     'workbenches.jwt.keys.publicJwk',
   ]),
-  tr: new Set(['tools.tokenizer.navLabel']),
+  tr: new Set(['footer.blogLink', 'tools.tokenizer.navLabel']),
   'zh-cn': new Set(['tools.ids.highlights[0]', 'tools.prompt-diff.navLabel']),
   'zh-tw': new Set(['tools.ids.highlights[0]', 'tools.prompt-diff.navLabel']),
   ja: new Set(['tools.ids.navLabel', 'tools.ids.highlights[0]', 'tools.prompt-diff.navLabel']),

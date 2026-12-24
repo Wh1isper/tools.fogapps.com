@@ -283,6 +283,7 @@ const fr: AppMessages = {
   },
   footer: {
     note: 'Traitement local · Sans connexion',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

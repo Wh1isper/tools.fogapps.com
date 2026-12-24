@@ -283,6 +283,7 @@ const id: AppMessages = {
   },
   footer: {
     note: 'Pemrosesan lokal · Tanpa login',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

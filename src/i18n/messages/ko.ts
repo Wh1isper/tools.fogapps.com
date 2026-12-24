@@ -259,6 +259,7 @@ const ko: AppMessages = {
   },
   footer: {
     note: '로컬 처리 · 로그인 없음',
+    blogLink: '블로그',
   },
   workbenches: {
     ...core,

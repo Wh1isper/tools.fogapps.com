@@ -283,6 +283,7 @@ const tr: AppMessages = {
   },
   footer: {
     note: 'Yerel işleme · Oturum gerektirmez',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

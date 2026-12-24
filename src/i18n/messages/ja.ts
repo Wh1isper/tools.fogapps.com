@@ -259,6 +259,7 @@ const ja: AppMessages = {
   },
   footer: {
     note: 'ローカル処理 · ログイン不要',
+    blogLink: 'ブログ',
   },
   workbenches: {
     ...core,

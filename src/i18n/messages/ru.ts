@@ -283,6 +283,7 @@ const ru: AppMessages = {
   },
   footer: {
     note: 'Локальная обработка · Без входа',
+    blogLink: 'Блог',
   },
   workbenches: {
     ...core,

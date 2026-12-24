@@ -283,6 +283,7 @@ const ar: AppMessages = {
   },
   footer: {
     note: 'معالجة محلية · بدون تسجيل دخول',
+    blogLink: 'المدونة',
   },
   workbenches: {
     ...core,

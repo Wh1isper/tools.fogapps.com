@@ -283,6 +283,7 @@ const it: AppMessages = {
   },
   footer: {
     note: 'Elaborazione locale · Senza accesso',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

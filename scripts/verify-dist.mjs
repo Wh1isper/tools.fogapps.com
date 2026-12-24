@@ -296,6 +296,17 @@ for (const route of expectedRoutes) {
     html.includes(`href="${localHubHref}"`),
     `dist/${route.file} missing localized hub link ${localHubHref}`,
   );
+
+  // Crawl-friendly blog link before GitHub in footer (zh-Hans, no nofollow)
+  const blogLinkNeedle =
+    'href="https://blog.wh1isper.top/" hreflang="zh-Hans" target="_blank" rel="noopener noreferrer"';
+  const blogIdx = html.indexOf(blogLinkNeedle);
+  const footerGithubIdx = html.lastIndexOf('href="https://github.com/Wh1isper/tools.fogapps.com"');
+  assert.ok(blogIdx !== -1, `dist/${route.file} missing crawlable zh-Hans blog link`);
+  assert.ok(
+    footerGithubIdx !== -1 && blogIdx < footerGithubIdx,
+    `dist/${route.file} blog link must appear before GitHub in footer`,
+  );
 }
 
 // All 15 non-English locales must map to 15 distinct lazy chunks (no ALL_MESSAGES bundle leak).
@@ -325,7 +336,10 @@ assert.ok(
   'dist/404.html must include noindex',
 );
 assert.ok(!notFoundHtml.includes('rel="canonical"'), 'dist/404.html must not emit canonical');
-assert.ok(!notFoundHtml.includes('hreflang='), 'dist/404.html must not emit hreflang');
+assert.ok(
+  !/<link\b[^>]*hreflang=/i.test(notFoundHtml),
+  'dist/404.html must not emit hreflang link alternates',
+);
 assert.ok(notFoundHtml.includes('Tool not found'), 'dist/404.html must include fallback message');
 assert.ok(notFoundHtml.includes('href="/"'), 'dist/404.html must link back to /');
 assert.ok(

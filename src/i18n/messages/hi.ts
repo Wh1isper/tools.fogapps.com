@@ -283,6 +283,7 @@ const hi: AppMessages = {
   },
   footer: {
     note: 'स्थानीय प्रोसेसिंग · बिना लॉगिन',
+    blogLink: 'ब्लॉग',
   },
   workbenches: {
     ...core,

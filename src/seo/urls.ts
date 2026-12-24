@@ -8,6 +8,7 @@ import { TOOL_REGISTRY, type ToolId } from '../tools/registry';
 
 export const SITE_ORIGIN = 'https://tools.fogapps.com';
 export const FOGAPPS_ORIGIN = 'https://fogapps.com';
+export const BLOG_URL = 'https://blog.wh1isper.top/';
 export const SITEMAP_URL = `${SITE_ORIGIN}/sitemap.xml`;
 export const OFFLINE_SHELL_URL = '/offline-shell';
 

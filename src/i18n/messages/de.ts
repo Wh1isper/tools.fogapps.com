@@ -283,6 +283,7 @@ const de: AppMessages = {
   },
   footer: {
     note: 'Lokale Verarbeitung · Ohne Anmeldung',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

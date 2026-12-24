@@ -283,6 +283,7 @@ const vi: AppMessages = {
   },
   footer: {
     note: 'Xử lý cục bộ · Không cần đăng nhập',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

@@ -283,6 +283,7 @@ const es: AppMessages = {
   },
   footer: {
     note: 'Procesamiento local · Sin cuenta',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

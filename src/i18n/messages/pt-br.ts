@@ -283,6 +283,7 @@ const ptBr: AppMessages = {
   },
   footer: {
     note: 'Processamento local · Sem login',
+    blogLink: 'Blog',
   },
   workbenches: {
     ...core,

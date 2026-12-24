@@ -257,6 +257,7 @@ const zhTw: AppMessages = {
   },
   footer: {
     note: '本機處理 · 無須登入',
+    blogLink: '部落格',
   },
   workbenches: {
     ...core,

@@ -34,7 +34,7 @@ import {
 import type { AppMessages } from './i18n/messages/en';
 import { createPreferencesStore } from './lib/preferences';
 import { createBrowserPwaController } from './pwa/controller';
-import { FOGAPPS_ORIGIN, getPageSeo } from './seo/urls';
+import { BLOG_URL, FOGAPPS_ORIGIN, getPageSeo } from './seo/urls';
 import { TOOL_CATEGORIES, TOOL_REGISTRY, type ToolId } from './tools/registry';
 import { TOOL_LOADERS } from './tools/views';
 
@@ -462,15 +462,28 @@ export default function App({
             <span>{messages.footer.note}</span>
           </div>
 
-          <div lang="en" dir="ltr" className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <a
               href={fogappsHref}
+              lang="en"
+              dir="ltr"
               className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
             >
               fogapps.com
             </a>
             <a
+              href={BLOG_URL}
+              hrefLang="zh-Hans"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+            >
+              {messages.footer.blogLink}
+            </a>
+            <a
               href="https://github.com/Wh1isper/tools.fogapps.com"
+              lang="en"
+              dir="ltr"
               target="_blank"
               rel="noopener noreferrer"
               className="text-ink-muted underline-offset-4 hover:text-ink hover:underline"

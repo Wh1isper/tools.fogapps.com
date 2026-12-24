@@ -103,6 +103,13 @@ describe('16-language SEO metadata, sitemap, static HTML, 404, and offline shell
     expect(jaJwt).toContain(ALL_MESSAGES.ja.hub.staticJwtRuntimeNote);
     expect(jaJwt).toContain('href="/ja"');
     expect(jaJwt).toContain('href="https://fogapps.com/ja"');
+    expect(jaJwt).toContain(
+      'href="https://blog.wh1isper.top/" hreflang="zh-Hans" target="_blank" rel="noopener noreferrer"',
+    );
+    expect(jaJwt).toContain(`>${ALL_MESSAGES.ja.footer.blogLink}</a>`);
+    expect(jaJwt.indexOf('href="https://blog.wh1isper.top/"')).toBeLessThan(
+      jaJwt.lastIndexOf('href="https://github.com/Wh1isper/tools.fogapps.com"'),
+    );
     expect(jaJwt).not.toContain('?lang=');
 
     const arHub = renderRouteHtml(TEMPLATE_HTML, 'ar', null, {
@@ -112,6 +119,7 @@ describe('16-language SEO metadata, sitemap, static HTML, 404, and offline shell
     expect(arHub).toContain('<link rel="canonical" href="https://tools.fogapps.com/ar" />');
     expect(arHub).toContain(ALL_MESSAGES.ar.hub.headline);
     expect(arHub).toContain('href="/ar/base64"');
+    expect(arHub).toContain(`>${ALL_MESSAGES.ar.footer.blogLink}</a>`);
 
     const zhTwHub = renderRouteHtml(TEMPLATE_HTML, 'zh-tw', null);
     expect(zhTwHub).toContain('<html lang="zh-Hant" dir="ltr">');
@@ -124,7 +132,7 @@ describe('16-language SEO metadata, sitemap, static HTML, 404, and offline shell
     expect(notFound).toContain('<meta name="fogapps-build" content="0123456789abcdef" />');
     expect(notFound).not.toContain('rel="canonical"');
     expect(notFound).not.toContain('property="og:url"');
-    expect(notFound).not.toContain('hreflang=');
+    expect(notFound).not.toMatch(/<link\b[^>]*hreflang=/i);
     expect(notFound).toContain('Tool not found');
 
     const offlineShell = renderOfflineShellHtml(TEMPLATE_HTML, '0123456789abcdef');
