@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   PromptDiffError,
   comparePrompts,
@@ -7,13 +7,26 @@ import {
   type PromptDiff,
   type PromptDiffErrorCode,
 } from '../lib/prompt-diff';
+import { countPromptTokens, formatSignedDelta, PROMPT_TOKEN_METRICS, type PromptTokenDiff } from '../lib/prompt-token-diff';
 import type { ToolViewProps } from '../tools/views';
 import { CopyButton } from './CopyButton';
 import { PixelCheckbox, PixelSelect } from './PixelControls';
+import { ToolLink } from './ToolLink';
 
-export default function PromptDiffTool({ messages }: ToolViewProps) {
+type TokenState =
+  | { status: 'loading' | 'oversize' | 'failed' | 'timeout' | 'unsupported' }
+  | { status: 'ready'; result: PromptTokenDiff }
+  | null;
+
+export default function PromptDiffTool({ locale, messages, onNavigate }: ToolViewProps) {
   const m = messages.workbenches.promptDiff;
   const common = messages.workbenches.common;
+  const tokenizer = messages.workbenches.tokenizer;
+  const copy = messages.guides;
+  const [tokens, setTokens] = useState<TokenState>(null);
+  const tokenRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => tokenRequest.current?.abort(), []);
   const [before, setBefore] = useState('');
   const [after, setAfter] = useState('');
   const [mode, setMode] = useState<DiffMode>('line');
@@ -24,6 +37,33 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
   function changed() {
     setResult(null);
     setError(null);
+  }
+
+  function draftsChanged() {
+    changed();
+    tokenRequest.current?.abort();
+    tokenRequest.current = null;
+    setTokens(null);
+  }
+
+  async function runTokenCount() {
+    if (tokenRequest.current) return;
+    if (typeof Worker === 'undefined') {
+      setTokens({ status: 'unsupported' });
+      return;
+    }
+    const request = new AbortController();
+    tokenRequest.current = request;
+    setTokens({ status: 'loading' });
+    const outcome = await countPromptTokens(
+      before,
+      after,
+      async () => (await import('../lib/create-tokenizer-client')).createTokenizerClient(),
+      request.signal,
+    );
+    if (request.signal.aborted || !outcome) return;
+    tokenRequest.current = null;
+    setTokens('result' in outcome ? { status: 'ready', result: outcome.result } : { status: outcome.error });
   }
 
   function run() {
@@ -56,7 +96,7 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
               value={before}
               onChange={(e) => {
                 setBefore(e.target.value);
-                changed();
+                draftsChanged();
               }}
               spellCheck={false}
               className="neo-input mt-2 min-h-40 w-full p-3 font-mono text-sm font-normal sm:min-h-56"
@@ -69,7 +109,7 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
               value={after}
               onChange={(e) => {
                 setAfter(e.target.value);
-                changed();
+                draftsChanged();
               }}
               spellCheck={false}
               className="neo-input mt-2 min-h-40 w-full p-3 font-mono text-sm font-normal sm:min-h-56"
@@ -83,7 +123,7 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
             onClick={() => {
               setBefore('Summarize the text.\nUse three bullets.');
               setAfter('Summarize the text in Chinese.\nUse three concise bullets.');
-              changed();
+              draftsChanged();
             }}
           >
             {common.sample}
@@ -94,7 +134,7 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
             onClick={() => {
               setBefore(after);
               setAfter(before);
-              changed();
+              draftsChanged();
             }}
           >
             {common.swap}
@@ -105,8 +145,7 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
             onClick={() => {
               setBefore('');
               setAfter('');
-              setResult(null);
-              setError(null);
+              draftsChanged();
             }}
           >
             {common.clear}
@@ -143,6 +182,62 @@ export default function PromptDiffTool({ messages }: ToolViewProps) {
           <button type="button" className="neo-btn-sm h-9 bg-mint px-4 text-sm font-bold" onClick={run}>
             {m.compareButton}
           </button>
+        </div>
+        <div className="mt-4 border-t-2 border-ink/15 pt-4">
+          <button
+            type="button"
+            className="neo-btn-sm bg-sky px-3 py-2 text-sm font-bold disabled:opacity-60"
+            onClick={() => void runTokenCount()}
+            disabled={tokens?.status === 'loading'}
+          >
+            {copy.countTokens}
+          </button>
+          <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+            {copy.tools['prompt-diff'].scope}{' '}
+            <ToolLink locale={locale} tool="tokenizer" onNavigate={onNavigate} className="font-bold underline underline-offset-2">
+              {copy.inspectTokens}
+            </ToolLink>
+          </p>
+          {tokens && tokens.status !== 'ready' && (
+            <p role="status" className="mt-2 text-sm font-semibold">
+              {{
+                loading: tokenizer.loading,
+                oversize: copy.countSizeLimit,
+                failed: tokenizer.error,
+                timeout: tokenizer.timeout,
+                unsupported: tokenizer.noWorker,
+              }[tokens.status]}
+            </p>
+          )}
+          {tokens?.status === 'ready' && (
+            <div role="status" className="mt-3 overflow-x-auto">
+              <table aria-label={copy.countTokens} className="w-full border-2 border-ink/20 text-start text-sm">
+                <thead className="bg-mist-panel">
+                  <tr>
+                    <th scope="col" className="p-2 text-start"><span className="sr-only">{copy.countTokens}</span></th>
+                    <th scope="col" className="p-2 text-end">{m.originalLabel} (A)</th>
+                    <th scope="col" className="p-2 text-end">{m.revisedLabel} (B)</th>
+                    <th scope="col" dir="ltr" className="p-2 text-end">Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PROMPT_TOKEN_METRICS.map((metric) => {
+                    const row = tokens.result[metric];
+                    return (
+                      <tr key={metric} className="border-t border-ink/20 font-mono">
+                        <th scope="row" className="p-2 text-start">
+                          {metric === 'bytes' ? tokenizer.bytesLabel : <bdi>{metric}</bdi>}
+                        </th>
+                        <td className="p-2 text-end"><bdi>{row.before}</bdi></td>
+                        <td className="p-2 text-end"><bdi>{row.after}</bdi></td>
+                        <td className="p-2 text-end font-bold"><bdi dir="ltr">{formatSignedDelta(row.delta)}</bdi></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
         {error && (
           <div role="alert" className="mt-3 text-sm">

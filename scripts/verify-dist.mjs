@@ -39,6 +39,26 @@ const TOOL_IDS = [
   'messages',
 ];
 
+const WORKFLOW_TOOLS = ['messages', 'sse', 'trace', 'mcp', 'prompt-diff', 'tokenizer'];
+const GUIDE_LINKS = {
+  mcp: ['trace', 'schema'],
+  sse: ['trace', 'messages'],
+  trace: ['sse', 'mcp', 'messages'],
+  messages: ['tokenizer', 'sse', 'trace'],
+  'prompt-diff': ['tokenizer', 'messages'],
+  tokenizer: ['prompt-diff', 'messages'],
+  jwt: ['base64', 'time'],
+};
+
+function decodeHtml(text) {
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'" };
+  return text.replace(/&(amp|lt|gt|quot|#x27);/g, (_, name) => entities[name]);
+}
+
+function sectionById(html, id) {
+  return html.match(new RegExp(`<section id="${id}"[^>]*>([\\s\\S]*?)</section>`))?.[1];
+}
+
 function readDist(relativePath) {
   const fullPath = path.join(distDir, relativePath);
   assert.ok(fs.existsSync(fullPath), `Expected dist/${relativePath} to exist`);
@@ -154,6 +174,9 @@ const enH1ByTool = new Map();
 const seenTitlesByLocale = new Map();
 const seenDescriptions = new Set();
 let expectedBuildVersion = null;
+const routeMeta = new Map();
+const hubLists = [];
+const enExamples = new Map();
 const preloadedChunksByLocale = new Map();
 
 for (const route of expectedRoutes) {
@@ -285,6 +308,67 @@ for (const route of expectedRoutes) {
   );
   localeTitles.add(title);
 
+  const scripts = [...html.matchAll(/<script id="fogapps-structured-data" type="application\/ld\+json">([^<]+)<\/script>/g)];
+  assert.equal(scripts.length, 1, `dist/${route.file} must emit one safe JSON-LD script`);
+  const data = JSON.parse(scripts[0][1]);
+  assert.equal(data['@context'], 'https://schema.org');
+  const [org, person, page, list] = data['@graph'];
+  assert.deepEqual([org['@type'], org.name, org.url], ['Organization', 'FogApps', 'https://fogapps.com/']);
+  assert.deepEqual([person['@type'], person.name, person.url], ['Person', 'Wh1isper', 'https://fogapps.com/']);
+  assert.deepEqual(person.sameAs, ['https://blog.wh1isper.top/', 'https://github.com/Wh1isper', 'https://x.com/wh1isper_']);
+  assert.deepEqual(page.publisher, { '@id': org['@id'] });
+  assert.deepEqual(page.creator, { '@id': person['@id'] });
+  assert.equal(page.url, canonical);
+  assert.equal(page.inLanguage, route.locale.htmlLang);
+  assert.equal(page.description, decodeHtml(desc));
+  routeMeta.set(canonical, page);
+
+  if (!route.toolId) {
+    assert.equal(page['@type'], 'WebSite');
+    assert.equal(page.name, decodeHtml(title));
+    assert.equal(list['@type'], 'ItemList');
+    assert.equal(list.numberOfItems, TOOL_IDS.length);
+    assert.equal(list.itemListElement.length, TOOL_IDS.length);
+    hubLists.push({ items: list.itemListElement, localeId: route.locale.id });
+    const workflow = sectionById(html, 'llm-api-debugging');
+    assert.ok(workflow?.includes('<h2 ') && workflow.includes('<ul ') && workflow.includes('<p '), `dist/${route.file} missing capture workflow`);
+    for (const other of WORKFLOW_TOOLS) {
+      assert.ok(workflow.includes(`href="${buildRoutePath(route.locale.id, other)}"`), `dist/${route.file} workflow missing ${other}`);
+    }
+  } else {
+    assert.equal(list, undefined);
+    assert.equal(page['@type'], 'WebApplication');
+    assert.equal(page.name, decodeHtml(h1));
+    assert.equal(page.applicationCategory, 'DeveloperApplication');
+    assert.equal(page.operatingSystem, 'Web');
+    assert.equal(page.isAccessibleForFree, true);
+    assert.deepEqual(page.offers, { '@type': 'Offer', price: '0', priceCurrency: 'USD' });
+  }
+
+  const guide = sectionById(html, 'workbench-guide');
+  if (Object.hasOwn(GUIDE_LINKS, route.toolId)) {
+    assert.ok(guide, `dist/${route.file} missing static tool guide`);
+    assert.ok(decodeHtml(guide).includes(decodeHtml(desc)), `dist/${route.file} guide disagrees with meta description`);
+    assert.ok(html.indexOf('<h1') < html.indexOf('id="workbench-guide"'));
+    const examples = ['input', 'output'].map((kind) => {
+      const fixture = guide.match(new RegExp(`<pre dir="ltr" data-guide-example="${kind}"[^>]*><code>([\\s\\S]+?)</code></pre>`))?.[1];
+      assert.ok(fixture, `dist/${route.file} missing '${kind}' fixture`);
+      return fixture;
+    });
+    if (route.locale.id === 'en') enExamples.set(route.toolId, examples);
+    else assert.deepEqual(examples, enExamples.get(route.toolId), `dist/${route.file} examples differ across locales`);
+    for (const other of GUIDE_LINKS[route.toolId]) {
+      assert.ok(guide.includes(`href="${buildRoutePath(route.locale.id, other)}"`), `dist/${route.file} guide missing ${other} handoff`);
+    }
+    if (route.toolId === 'jwt') {
+      for (const id of ['jwt-inspect', 'jwt-sign', 'jwt-jwe', 'jwt-keys']) {
+        assert.ok(guide.includes(`href="#${id}"`) && html.includes(`id="${id}"`), `dist/${route.file} missing ${id} handoff`);
+      }
+    }
+  } else {
+    assert.equal(guide, undefined);
+  }
+
   // Pre-JS fallback must not contain ?lang= links and must link back to its own localized hub.
   assert.ok(
     !html.includes('<div id="root"></div>'),
@@ -309,6 +393,21 @@ for (const route of expectedRoutes) {
   );
 }
 
+for (const { items, localeId } of hubLists) {
+  for (const [index, toolId] of TOOL_IDS.entries()) {
+    const expectedUrl = `${SITE_ORIGIN}${buildRoutePath(localeId, toolId)}`;
+    const { position, item } = items[index];
+    assert.equal(position, index + 1);
+    assert.equal(item.url, expectedUrl);
+    assert.equal(item.name, routeMeta.get(expectedUrl).name);
+    assert.ok(item.description);
+  }
+}
+
+assert.ok(readDist('index.html').includes('href="/base64"'), 'Deploy smoke marker for Hub');
+assert.ok(readDist('base64.html').includes('Base64 Workbench'), 'Deploy smoke marker for Base64');
+assert.ok(readDist('jwt.html').includes('JWT &amp; JOSE Workbench'), 'Deploy smoke marker for JWT');
+
 // All 15 non-English locales must map to 15 distinct lazy chunks (no ALL_MESSAGES bundle leak).
 assert.equal(preloadedChunksByLocale.size, 15, 'Expected 15 non-English locale chunks');
 assert.equal(
@@ -329,8 +428,38 @@ for (const nonEnSample of ['ブラウザで動く開発者ツール', 'أدوا�
   );
 }
 
+// From the route chunk and entry, walk only static imports (not import() or Vite's lazy dependency map).
+const assetNames = fs.readdirSync(path.join(distDir, 'assets'));
+function uniqueChunk(pattern) {
+  const matches = assetNames.filter((name) => pattern.test(name));
+  assert.equal(matches.length, 1, `Expected one built chunk matching ${pattern}`);
+  return matches[0];
+}
+const diffChunk = uniqueChunk(/^PromptDiffTool-.*\.js$/);
+const clientChunk = uniqueChunk(/^create-tokenizer-client-.*\.js$/);
+const workerChunk = uniqueChunk(/^tokenizer\.worker-.*\.js$/);
+const diffJs = readDist(`assets/${diffChunk}`);
+assert.ok(diffJs.includes(`import("./${clientChunk}")`), 'Prompt Diff must dynamically import the tokenizer client');
+assert.ok(readDist(`assets/${clientChunk}`).includes(`/assets/${workerChunk}`), 'Lazy client must reference the shared worker');
+const visited = new Set();
+function assertLightChunk(name) {
+  if (visited.has(name)) return;
+  visited.add(name);
+  assert.notEqual(name, clientChunk, 'Tokenizer client is in the static Prompt Diff dependency graph');
+  assert.notEqual(name, workerChunk, 'Tokenizer worker is in the static Prompt Diff dependency graph');
+  const code = readDist(`assets/${name}`);
+  assert.ok(!code.includes(`/assets/${workerChunk}`), `Worker reference leaked to ${name}`);
+  assert.doesNotMatch(code, /bpe_ranks|js-tiktoken/, `Tokenizer implementation leaked to ${name}`);
+  for (const [, dependency] of code.matchAll(/(?:\bfrom\s*|\bimport\s*)["']\.\/([^"']+\.js)["']/g)) {
+    assertLightChunk(dependency);
+  }
+}
+assertLightChunk(path.basename(entryJsMatch[1]));
+assertLightChunk(diffChunk);
+
 // 4. Validate dist/404.html
 const notFoundHtml = readDist('404.html');
+assert.ok(!notFoundHtml.includes('application/ld+json'));
 assert.ok(
   notFoundHtml.includes('<meta name="robots" content="noindex" />'),
   'dist/404.html must include noindex',
@@ -353,6 +482,7 @@ assert.ok(
 
 // 5. Validate dist/offline-shell.html (neutral versioned SW shell)
 const offlineShellHtml = readDist('offline-shell.html');
+assert.ok(!offlineShellHtml.includes('application/ld+json'));
 assert.ok(
   offlineShellHtml.includes('<meta name="robots" content="noindex" />'),
   'dist/offline-shell.html must include noindex',

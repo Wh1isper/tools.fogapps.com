@@ -15,6 +15,7 @@ import { NotFoundPage } from './components/NotFoundPage';
 import { PixelSelect, PixelUiProvider, type SelectGroup } from './components/PixelControls';
 import { PwaHeaderControls, PwaNoticeBanners } from './components/PwaBar';
 import { ToolLoadErrorBoundary } from './components/ToolLoadErrorBoundary';
+import { ToolGuide } from './components/WorkflowGuides';
 import { loadMessages } from './i18n/loader';
 import {
   buildCrossSiteUrl,
@@ -34,7 +35,8 @@ import {
 import type { AppMessages } from './i18n/messages/en';
 import { createPreferencesStore } from './lib/preferences';
 import { createBrowserPwaController } from './pwa/controller';
-import { BLOG_URL, FOGAPPS_ORIGIN, getPageSeo } from './seo/urls';
+import { BLOG_URL, FOGAPPS_ORIGIN, JSON_LD_ID, getPageSeo, getStructuredData, serializeStructuredData } from './seo/urls';
+import { hasToolGuide } from './tools/guides';
 import { TOOL_CATEGORIES, TOOL_REGISTRY, type ToolId } from './tools/registry';
 import { TOOL_LOADERS } from './tools/views';
 
@@ -231,6 +233,16 @@ export default function App({
       alternates: seo.alternates,
       robots: seo.robots,
     });
+    const existing = document.getElementById(JSON_LD_ID);
+    if (!seo.canonicalUrl) {
+      existing?.remove();
+    } else {
+      const script = existing ?? document.createElement('script');
+      script.id = JSON_LD_ID;
+      script.setAttribute('type', 'application/ld+json');
+      script.textContent = serializeStructuredData(getStructuredData(locale, activeToolId, messages));
+      if (!existing) document.head.append(script);
+    }
   }, [activeToolId, locale, messages, routeKind]);
 
   function handleLanguageSelect(choice: LanguageChoice) {
@@ -436,7 +448,10 @@ export default function App({
               onNavigateHome={() => navigateTo(null)}
             >
               <Suspense fallback={<p role="status">{messages.nav.loading}</p>}>
-                <ActiveView locale={locale} messages={messages} />
+                <ActiveView locale={locale} messages={messages} onNavigate={navigateTo} />
+                {hasToolGuide(activeToolId) && (
+                  <ToolGuide locale={locale} messages={messages} tool={activeToolId} onNavigate={navigateTo} />
+                )}
               </Suspense>
             </ToolLoadErrorBoundary>
           )}

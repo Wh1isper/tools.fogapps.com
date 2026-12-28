@@ -1,9 +1,11 @@
+import guides from '../guides/ar';
 import ai from '../workbenches/ai/ar';
 import core from '../workbenches/core/ar';
 import crypto from '../workbenches/crypto/ar';
 import type { AppMessages } from './en';
 
 const ar: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — أدوات مطورين محلية بالكامل',
     siteDescription:
@@ -78,9 +80,8 @@ const ar: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'فحص وتوقيع والتحقق من JWS وتشفير أو فك تشفير JWE وتحويل المفاتيح بين PEM وJWK.',
-      metaTitle: 'أداة JWT وJOSE — tools.fogapps.com',
-      metaDescription:
-        'أداة محلية متوافقة مع RFC لرموز JWT وJWS وJWE وJWK عبر Web Crypto في المتصفح، مع خيار صريح لجلب رابط JWKS.',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['فحص وتوقيع JWS', 'تشفير وفك JWE', 'استوديو المفاتيح وJWK'],
       capabilities: [
         'فحص والتحقق من رموز JWS المدمجة (HS* وRS* وPS* وES* وEdDSA) باستخدام مفاتيح PEM أو X.509 أو JWK أو JWKS',
@@ -96,9 +97,8 @@ const ar: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'أعد تشغيل سجل SSE حدثاً تلو الآخر وأعد تجميع النص المتدفق من OpenAI أو Anthropic.',
-      metaTitle: 'عارض تدفقات SSE — tools.fogapps.com',
-      metaDescription:
-        'فحص وإعادة تشغيل تسجيلات تدفقات Server-Sent Events محلياً في متصفحك.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['الخط الزمني للأحداث', 'إعادة تشغيل محلية', 'تجميع النصوص'],
       capabilities: [
         'تحليل تسجيلات UTF-8 لتدفقات Server-Sent Events الملصقة أو المستوردة وفق مواصفات WHATWG SSE',
@@ -112,9 +112,8 @@ const ar: AppMessages = {
       navLabel: 'مقارنة النصوص',
       shortDescription:
         'قارن الموجّهات أو النصوص سطراً بسطر أو كلمة بكلمة مع تمييز محلي وخيارات للمسافات البيضاء.',
-      metaTitle: 'مقارنة الموجّهات — tools.fogapps.com',
-      metaDescription:
-        'قارن التغييرات في الموجّهات والنصوص سطراً بسطر أو كلمة بكلمة محلياً في المتصفح.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['مقارنة أسطر وكلمات', 'خيارات المسافات', 'نسخ النتيجة'],
       capabilities: [
         'مقارنة موجّهين أو مسودتي نص محلياً حسب السطر أو الكلمة مع تمييز لوني واضح',
@@ -192,9 +191,8 @@ const ar: AppMessages = {
       navLabel: 'تتبع الوكلاء',
       shortDescription:
         'تتبع المحادثة عبر استدعاءات الأدوات والنتائج والنطاقات، مع تصفية الأخطاء وفحص الاستهلاك.',
-      metaTitle: 'عارض تتبع الوكلاء — tools.fogapps.com',
-      metaDescription:
-        'استيراد سجلات تتبع الوكلاء JSON أو JSONL محلياً لربط استدعاءات الأدوات وفحص النطاقات وتصفية الأخطاء ومراجعة الاستخدام.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['استدعاءات الأدوات', 'النطاقات', 'الاستهلاك'],
       capabilities: [
         'استيراد رسائل المحادثة واستدعاءات الأدوات والنتائج وسجلات النطاقات بصيغتي JSON أو JSONL محلياً',
@@ -208,9 +206,8 @@ const ar: AppMessages = {
       navLabel: 'سجلات MCP',
       shortDescription:
         'افحص حركة MCP المسجلة، واربط الطلبات بالردود، وميّز أخطاء الأدوات عن أخطاء البروتوكول.',
-      metaTitle: 'فاحص سجلات MCP — tools.fogapps.com',
-      metaDescription:
-        'فحص سجلات JSON-RPC لبروتوكول Model Context Protocol محلياً مع مطابقة الطلبات بالردود ومخططات الأدوات.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'مخططات الإدخال'],
       capabilities: [
         'استيراد حركة MCP المسجلة بصيغة JSON أو JSONL محلياً دون الاتصال بخادم MCP حي',
@@ -224,9 +221,8 @@ const ar: AppMessages = {
       navLabel: 'محلل الرموز',
       shortDescription:
         'قارن عدد رموز cl100k_base وo200k_base وشاهد كيف يقسّم كل ترميز النص نفسه.',
-      metaTitle: 'عداد الرموز — tools.fogapps.com',
-      metaDescription:
-        'مقارنة عدد رموز BPE وقطعها ومعرّفاتها لـ cl100k_base وo200k_base محلياً داخل Web Worker.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['معرّفات الرموز', 'بايتات UTF-8', 'مقارنة'],
       capabilities: [
         'تشغيل تحليل رموز BPE لـ cl100k_base وo200k_base محلياً داخل Web Worker مخصص',
@@ -240,9 +236,8 @@ const ar: AppMessages = {
       navLabel: 'طلبات LLM',
       shortDescription:
         'حوّل الطلبات بين OpenAI Chat Completions وResponses وAnthropic Messages وصيغة Gemini SDK.',
-      metaTitle: 'محول طلبات LLM — tools.fogapps.com',
-      metaDescription:
-        'تحويل JSON لطلبات LLM محلياً بين OpenAI Chat Completions وResponses وAnthropic Messages وGemini generateContent.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['نصوص', 'استدعاءات أدوات', 'فحص الحقول'],
       capabilities: [
         'تحويل الرسائل النصية واستدعاءات دوال العميل المكتملة محلياً عبر جميع الاتجاهات الاثني عشر',

@@ -1,9 +1,11 @@
+import guides from '../guides/tr';
 import ai from '../workbenches/ai/tr';
 import core from '../workbenches/core/tr';
 import crypto from '../workbenches/crypto/tr';
 import type { AppMessages } from './en';
 
 const tr: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — Yerel Geliştirici Araçları',
     siteDescription:
@@ -78,9 +80,8 @@ const tr: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'JWS inceleyin, imzalayın ve doğrulayın, JWE şifreleyin veya çözün, anahtarları PEM ve JWK arasında dönüştürün.',
-      metaTitle: 'JWT ve JOSE Çalışma Alanı — tools.fogapps.com',
-      metaDescription:
-        'Tarayıcı Web Crypto ile çalışan, isteğe bağlı açık JWKS URL getirmeli yerel RFC uyumlu JWT, JWS, JWE ve JWK çalışma alanı.',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['JWS Doğrula ve İmzala', 'JWE Şifrele ve Çöz', 'Anahtar ve JWK Stüdyosu'],
       capabilities: [
         'PEM, X.509, JWK veya JWKS anahtarlarıyla kompakt JWS belirteçlerini (HS*, RS*, PS*, ES*, EdDSA) inceleyin ve doğrulayın',
@@ -96,9 +97,8 @@ const tr: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'Kaydedilmiş SSE akışını olay olay yeniden oynatın ve OpenAI veya Anthropic metin çıktısını yeniden oluşturun.',
-      metaTitle: 'SSE Akış Görüntüleyici — tools.fogapps.com',
-      metaDescription:
-        'Kaydedilmiş Server-Sent Events akışlarını tarayıcınızda yerel olarak inceleyin ve yeniden oynatın.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['Olay zaman çizelgesi', 'Yerel oynatma', 'Metin deltaları'],
       capabilities: [
         'Yapıştırılan veya içe aktarılan UTF-8 Server-Sent Events kayıtlarını WHATWG SSE çerçevelemesine göre ayrıştırın',
@@ -112,9 +112,8 @@ const tr: AppMessages = {
       navLabel: 'İstem Farkı',
       shortDescription:
         'İstemleri veya diğer metinleri satır ya da sözcük bazında yerel vurgulama ve boşluk ayarlarıyla karşılaştırın.',
-      metaTitle: 'İstem Farkı — tools.fogapps.com',
-      metaDescription:
-        'İstem ve metin değişikliklerini satır veya sözcük düzeyinde tarayıcınızda yerel olarak karşılaştırın.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['Satır ve sözcük farkı', 'Boşluk ayarları', 'Sonucu kopyala'],
       capabilities: [
         'İki istemi veya metin taslağını renkli vurgulamayla yerel olarak satır ya da sözcük bazında karşılaştırın',
@@ -192,9 +191,8 @@ const tr: AppMessages = {
       navLabel: 'Ajan İzleri',
       shortDescription:
         'Bir konuşmayı araç çağrıları, sonuçlar ve span’ler üzerinden izleyin. Hataları filtreleyin ve kullanımı inceleyin.',
-      metaTitle: 'Ajan İz Görüntüleyici — tools.fogapps.com',
-      metaDescription:
-        'Araç çağrılarını eşleştirmek, span’leri incelemek, hataları filtrelemek ve kullanımı görmek için JSON veya JSONL ajan izlerini yerel olarak içe aktarın.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['Araç çağrıları', 'Span’ler', 'Kullanım'],
       capabilities: [
         'Kaydedilmiş JSON veya JSONL sohbet mesajlarını, araç çağrılarını, sonuçları ve span günlüklerini yerel olarak içe aktarın',
@@ -208,9 +206,8 @@ const tr: AppMessages = {
       navLabel: 'MCP Günlükleri',
       shortDescription:
         'Kaydedilmiş MCP trafiğini inceleyin. İstekleri yanıtlarla eşleştirin ve araç hatalarını protokol hatalarından ayırın.',
-      metaTitle: 'MCP Günlük İnceleyici — tools.fogapps.com',
-      metaDescription:
-        'İstekleri yanıtlar ve araç şemalarıyla eşleştirerek kaydedilmiş Model Context Protocol JSON-RPC günlüklerini yerel olarak inceleyin.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'Girdi şemaları'],
       capabilities: [
         'Canlı MCP sunucusuna bağlanmadan kaydedilmiş MCP JSON veya JSONL trafiğini yerel olarak içe aktarın',
@@ -224,9 +221,8 @@ const tr: AppMessages = {
       navLabel: 'Tokenizer',
       shortDescription:
         'cl100k_base ve o200k_base token sayılarını karşılaştırın ve her kodlamanın aynı metni nasıl böldüğünü görün.',
-      metaTitle: 'Token Sayacı — tools.fogapps.com',
-      metaDescription:
-        'cl100k_base ve o200k_base BPE token sayılarını, parçalarını ve kimliklerini bir Web Worker içinde yerel olarak karşılaştırın.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['Token kimlikleri', 'UTF-8 baytları', 'Karşılaştırma'],
       capabilities: [
         'cl100k_base ve o200k_base BPE ayrıştırmasını özel bir Web Worker içinde yerel olarak çalıştırın',
@@ -240,9 +236,8 @@ const tr: AppMessages = {
       navLabel: 'LLM İstekleri',
       shortDescription:
         'İstekleri OpenAI Chat Completions, Responses, Anthropic Messages ve Gemini SDK biçimleri arasında dönüştürün.',
-      metaTitle: 'LLM İstek Dönüştürücü — tools.fogapps.com',
-      metaDescription:
-        'LLM istek JSON verisini OpenAI Chat Completions, Responses, Anthropic Messages ve Gemini generateContent arasında yerel olarak dönüştürün.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['Metin', 'Araç çağrıları', 'Alan kontrolleri'],
       capabilities: [
         'Metin mesajlarını ve tamamlanmış istemci işlev çağrılarını 12 biçim yönünün tamamında yerel olarak dönüştürün',

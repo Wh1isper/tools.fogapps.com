@@ -1,9 +1,11 @@
+import guides from '../guides/ko';
 import ai from '../workbenches/ai/ko';
 import core from '../workbenches/core/ko';
 import crypto from '../workbenches/crypto/ko';
 import type { AppMessages } from './en';
 
 const ko: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — 로컬 전용 개발자 도구',
     siteDescription:
@@ -75,8 +77,8 @@ const ko: AppMessages = {
       title: 'JWT & JOSE 워크벤치',
       navLabel: 'JWT',
       shortDescription: 'JWS 검사·서명·검증, JWE 암호화·복호화, 키 생성 및 PEM·JWK 상호 변환을 수행합니다.',
-      metaTitle: 'JWT & JOSE 워크벤치 — tools.fogapps.com',
-      metaDescription: '브라우저 Web Crypto 기반 RFC 준수 로컬 JWT / JWS / JWE / JWK 워크벤치 (선택적 원격 JWKS 가져오기 지원).',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['JWS 검증·서명', 'JWE 암·복호화', '키 & JWK 스튜디오'],
       capabilities: [
         'PEM, X.509, JWK, JWKS 키로 컴팩트 JWS(HS*, RS*, PS*, ES*, EdDSA) 검사 및 서명 검증',
@@ -91,8 +93,8 @@ const ko: AppMessages = {
       title: 'SSE 스트림 뷰어',
       navLabel: 'SSE',
       shortDescription: '캡처한 SSE 스트림을 이벤트별로 재생하고 OpenAI·Anthropic 스트리밍 텍스트를 복원합니다.',
-      metaTitle: 'SSE 스트림 뷰어 — tools.fogapps.com',
-      metaDescription: '캡처된 Server-Sent Events 스트림을 브라우저 로컬에서 검사하고 타임라인으로 재생합니다.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['이벤트 타임라인', '로컬 재생', '텍스트 델타'],
       capabilities: [
         'WHATWG SSE 프레이밍 규칙에 따라 붙여넣거나 불러온 UTF-8 SSE 기록을 로컬 파싱',
@@ -105,8 +107,8 @@ const ko: AppMessages = {
       title: '프롬프트 비교',
       navLabel: '프롬프트 비교',
       shortDescription: '프롬프트나 텍스트를 줄 또는 단어 단위로 로컬 비교하고 공백 옵션과 하이라이트를 제공합니다.',
-      metaTitle: '프롬프트 비교 — tools.fogapps.com',
-      metaDescription: '프롬프트와 텍스트 변경 사항을 줄·단어 단위로 브라우저에서 로컬 비교합니다.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['줄·단어 비교', '공백 제어', '결과 복사'],
       capabilities: [
         '두 프롬프트나 문서를 줄 또는 단어 단위로 로컬 비교하고 색상 하이라이트 표시',
@@ -175,8 +177,8 @@ const ko: AppMessages = {
       title: '에이전트 트레이스 뷰어',
       navLabel: '에이전트 트레이스',
       shortDescription: '대화 기록 속 도구 호출, 결과, Span을 추적하고 오류 필터링과 사용량을 확인합니다.',
-      metaTitle: '에이전트 트레이스 뷰어 — tools.fogapps.com',
-      metaDescription: 'JSON/JSONL 에이전트 트레이스를 로컬로 불러와 도구 호출 매칭, Span 트리, 오류 필터, 사용량을 점검합니다.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['도구 호출', 'Span', '사용량'],
       capabilities: [
         '기록된 JSON 또는 JSONL 대화 메시지, 도구 호출·결과, Span 로그를 로컬에서 불러오기',
@@ -189,8 +191,8 @@ const ko: AppMessages = {
       title: 'MCP 로그 검사기',
       navLabel: 'MCP 로그',
       shortDescription: '기록된 MCP 트래픽을 ID로 매칭하고 도구 실행 오류와 프로토콜 오류를 구분해 확인합니다.',
-      metaTitle: 'MCP 로그 검사기 — tools.fogapps.com',
-      metaDescription: '기록된 Model Context Protocol JSON-RPC 로그를 로컬 분석해 요청·응답 매칭과 입력 스키마 대조를 지원합니다.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', '입력 스키마'],
       capabilities: [
         '실시간 MCP 서버에 연결하지 않고 기록된 JSON/JSONL 트래픽을 로컬에서 분석',
@@ -203,8 +205,8 @@ const ko: AppMessages = {
       title: '토큰 카운터',
       navLabel: '토크나이저',
       shortDescription: '같은 텍스트에서 cl100k_base와 o200k_base의 토큰 수, 분할 조각, 토큰 ID를 비교합니다.',
-      metaTitle: '토큰 카운터 — tools.fogapps.com',
-      metaDescription: '로컬 Web Worker에서 cl100k_base와 o200k_base의 BPE 토큰 수, 분할 조각, 토큰 ID를 비교합니다.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['토큰 ID', 'UTF-8 바이트', '비교'],
       capabilities: [
         '전용 로컬 Web Worker에서 cl100k_base와 o200k_base BPE 토크나이징 실행',
@@ -217,8 +219,8 @@ const ko: AppMessages = {
       title: 'LLM 요청 변환기',
       navLabel: 'LLM 요청',
       shortDescription: 'OpenAI Chat Completions, Responses, Anthropic Messages, Gemini SDK 간 요청 형식을 변환합니다.',
-      metaTitle: 'LLM 요청 변환기 — tools.fogapps.com',
-      metaDescription: 'OpenAI Chat Completions, Responses, Anthropic Messages, Gemini generateContent SDK 요청 JSON을 로컬 변환합니다.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['텍스트', '도구 호출', '필드 검사'],
       capabilities: [
         '텍스트 메시지와 완료된 클라이언트 함수 호출을 12개 변환 방향 전체에서 로컬 상호 변환',

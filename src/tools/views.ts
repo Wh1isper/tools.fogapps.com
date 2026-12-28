@@ -6,6 +6,7 @@ import type { ToolId } from './registry';
 export interface ToolViewProps {
   locale: LocaleId;
   messages: AppMessages;
+  onNavigate: (tool: ToolId) => void;
 }
 
 export type ToolViewComponent = ComponentType<ToolViewProps>;

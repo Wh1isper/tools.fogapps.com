@@ -1,9 +1,11 @@
+import guides from '../guides/ja';
 import ai from '../workbenches/ai/ja';
 import core from '../workbenches/core/ja';
 import crypto from '../workbenches/crypto/ja';
 import type { AppMessages } from './en';
 
 const ja: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — ローカル完結の開発者ツール集',
     siteDescription:
@@ -75,8 +77,8 @@ const ja: AppMessages = {
       title: 'JWT & JOSE ワークベンチ',
       navLabel: 'JWT',
       shortDescription: 'JWS の解析・署名・検証、JWE の暗号化・復号、PEM と JWK 間の鍵変換をローカルで実行。',
-      metaTitle: 'JWT & JOSE ワークベンチ — tools.fogapps.com',
-      metaDescription: 'ブラウザ Web Crypto で動作する RFC 準拠の JWT / JWS / JWE / JWK ワークベンチ（明示的な JWKS URL 取得に対応）。',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['JWS 検証・署名', 'JWE 暗号化・復号', '鍵 & JWK スタジオ'],
       capabilities: [
         'PEM・X.509・JWK・JWKS を使ったコンパクト JWS（HS*、RS*、PS*、ES*、EdDSA）の解析と検証',
@@ -91,8 +93,8 @@ const ja: AppMessages = {
       title: 'SSE ストリームビューアー',
       navLabel: 'SSE',
       shortDescription: '保存した SSE ログを 1 イベントずつ再生し、OpenAI や Anthropic のストリーミング文字列を復元。',
-      metaTitle: 'SSE ストリームビューアー — tools.fogapps.com',
-      metaDescription: 'キャプチャした Server-Sent Events ストリームをブラウザ内でローカル解析・再生。',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['イベント年表', 'ローカル再生', 'テキスト差分復元'],
       capabilities: [
         'WHATWG SSE 仕様に沿って貼り付け・読み込み済みの UTF-8 ストリーム記録をローカル解析',
@@ -105,8 +107,8 @@ const ja: AppMessages = {
       title: 'プロンプト差分比較',
       navLabel: 'プロンプト差分',
       shortDescription: 'プロンプトやテキストを行単位・単語単位でローカル比較し、空白設定とハイライト表示に対応。',
-      metaTitle: 'プロンプト差分比較 — tools.fogapps.com',
-      metaDescription: 'プロンプトや文章の変更点を行・単語単位でブラウザ内ローカル比較。',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['行・単語差分', '空白オプション', '結果コピー'],
       capabilities: [
         '2 つのプロンプトや文章を行単位・単語単位でローカル比較し色分け表示',
@@ -175,8 +177,8 @@ const ja: AppMessages = {
       title: 'Agent トレースビューアー',
       navLabel: 'Agent トレース',
       shortDescription: '会話ログからツール呼び出し・結果・Span を追跡し、エラー絞り込みやトークン使用量を確認。',
-      metaTitle: 'Agent トレースビューアー — tools.fogapps.com',
-      metaDescription: 'JSON / JSONL 形式の Agent トレースをローカル読込し、ツール呼び出し対応付け・Span・エラー・使用量を分析。',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['ツール呼び出し', 'Span', '使用量'],
       capabilities: [
         '記録済みの JSON / JSONL 会話メッセージ・ツール呼び出し・結果・Span ログをローカル読込',
@@ -189,8 +191,8 @@ const ja: AppMessages = {
       title: 'MCP ログインスペクター',
       navLabel: 'MCP ログ',
       shortDescription: '記録した MCP 通信を ID で対応付け、ツール実行エラーとプロトコルエラーを切り分け。',
-      metaTitle: 'MCP ログインスペクター — tools.fogapps.com',
-      metaDescription: '記録済みの Model Context Protocol JSON-RPC ログをローカル解析し、リクエスト応答の紐付けと入力スキーマ照合を実行。',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', '入力スキーマ'],
       capabilities: [
         'ライブ MCP サーバーへ接続せず、記録済みの JSON / JSONL 通信ログをローカル解析',
@@ -203,8 +205,8 @@ const ja: AppMessages = {
       title: 'トークンカウンター',
       navLabel: 'トークナイザー',
       shortDescription: 'cl100k_base と o200k_base のトークン数や分割単位・ID を同じテキストで比較。',
-      metaTitle: 'トークンカウンター — tools.fogapps.com',
-      metaDescription: '専用 Web Worker を使って cl100k_base と o200k_base の BPE トークン数・分割片・ID をローカル比較。',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['トークン ID', 'UTF-8 バイト', '比較'],
       capabilities: [
         'ローカル Web Worker 内で cl100k_base と o200k_base の BPE トークン化を実行',
@@ -217,8 +219,8 @@ const ja: AppMessages = {
       title: 'LLM リクエスト変換',
       navLabel: 'LLM リクエスト',
       shortDescription: 'OpenAI Chat Completions、Responses、Anthropic Messages、Gemini SDK 間でリクエスト形式を変換。',
-      metaTitle: 'LLM リクエスト変換 — tools.fogapps.com',
-      metaDescription: 'OpenAI Chat Completions・Responses・Anthropic Messages・Gemini generateContent SDK のリクエスト JSON をローカル変換。',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['テキスト', 'ツール呼び出し', 'フィールド検証'],
       capabilities: [
         'テキストと完了済みクライアント関数呼び出しを全 12 方向でローカル相互変換',

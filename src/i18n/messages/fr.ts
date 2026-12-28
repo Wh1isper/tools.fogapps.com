@@ -1,9 +1,11 @@
+import guides from '../guides/fr';
 import ai from '../workbenches/ai/fr';
 import core from '../workbenches/core/fr';
 import crypto from '../workbenches/crypto/fr';
 import type { AppMessages } from './en';
 
 const fr: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — Outils développeur 100 % locaux',
     siteDescription:
@@ -78,9 +80,8 @@ const fr: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'Inspectez, signez et vérifiez des JWS, chiffrez ou déchiffrez des JWE et convertissez des clés PEM et JWK.',
-      metaTitle: 'Atelier JWT et JOSE — tools.fogapps.com',
-      metaDescription:
-        'Atelier local JWT, JWS, JWE et JWK conforme aux RFC avec Web Crypto et récupération explicite optionnelle d’une URL JWKS.',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['Signer et vérifier JWS', 'Chiffrer/déchiffrer JWE', 'Studio clés et JWK'],
       capabilities: [
         'Inspecter et vérifier des jetons JWS compacts (HS*, RS*, PS*, ES*, EdDSA) avec clés PEM, X.509, JWK ou JWKS',
@@ -96,9 +97,8 @@ const fr: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'Rejouez une capture SSE événement par événement et reconstituez le texte diffusé par OpenAI ou Anthropic.',
-      metaTitle: 'Visionneuse de flux SSE — tools.fogapps.com',
-      metaDescription:
-        'Inspectez et rejouez des captures Server-Sent Events localement dans votre navigateur.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['Chronologie', 'Relecture locale', 'Deltas texte'],
       capabilities: [
         'Analyser des captures Server-Sent Events UTF-8 collées ou importées selon le cadrage WHATWG SSE',
@@ -112,9 +112,8 @@ const fr: AppMessages = {
       navLabel: 'Diff de prompts',
       shortDescription:
         'Comparez des prompts ou textes ligne par ligne ou mot par mot avec surlignage local et gestion des espaces.',
-      metaTitle: 'Diff de prompts — tools.fogapps.com',
-      metaDescription:
-        'Comparez les différences de prompts et de textes par ligne ou par mot localement dans votre navigateur.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['Diff ligne et mot', 'Gestion des espaces', 'Copie du diff'],
       capabilities: [
         'Comparer deux prompts ou brouillons en local ligne par ligne ou mot par mot avec surlignage couleur',
@@ -192,9 +191,8 @@ const fr: AppMessages = {
       navLabel: 'Traces d’agent',
       shortDescription:
         'Suivez une conversation à travers appels d’outils, résultats et spans. Filtrez les erreurs et vérifiez l’usage.',
-      metaTitle: 'Visionneuse de traces d’agent — tools.fogapps.com',
-      metaDescription:
-        'Importez localement des traces d’agent JSON ou JSONL pour associer appels d’outils, inspecter les spans, filtrer les erreurs et consulter l’usage.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['Appels d’outils', 'Spans', 'Consommation'],
       capabilities: [
         'Importer localement des journaux JSON ou JSONL de messages, appels d’outils, résultats et spans',
@@ -208,9 +206,8 @@ const fr: AppMessages = {
       navLabel: 'Journaux MCP',
       shortDescription:
         'Inspectez du trafic MCP enregistré. Associez requêtes et réponses et distinguez erreurs d’outil et erreurs de protocole.',
-      metaTitle: 'Inspecteur de journaux MCP — tools.fogapps.com',
-      metaDescription:
-        'Inspectez localement des journaux JSON-RPC Model Context Protocol en associant requêtes, réponses et schémas d’outils.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'Schémas d’entrée'],
       capabilities: [
         'Importer localement du trafic MCP JSON ou JSONL enregistré sans se connecter à un serveur MCP actif',
@@ -224,9 +221,8 @@ const fr: AppMessages = {
       navLabel: 'Tokeniseur',
       shortDescription:
         'Comparez les comptes de jetons cl100k_base et o200k_base et voyez comment chaque encodage découpe le même texte.',
-      metaTitle: 'Compteur de jetons — tools.fogapps.com',
-      metaDescription:
-        'Comparez localement les comptes, segments et identifiants BPE cl100k_base et o200k_base dans un Web Worker.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['IDs de jetons', 'Octets UTF-8', 'Comparaison'],
       capabilities: [
         'Exécuter la tokenisation BPE cl100k_base et o200k_base localement dans un Web Worker dédié',
@@ -240,9 +236,8 @@ const fr: AppMessages = {
       navLabel: 'Requêtes LLM',
       shortDescription:
         'Convertissez des requêtes entre OpenAI Chat Completions, Responses, Anthropic Messages et le SDK Gemini.',
-      metaTitle: 'Convertisseur de requêtes LLM — tools.fogapps.com',
-      metaDescription:
-        'Convertissez localement le JSON des requêtes LLM entre OpenAI Chat Completions, Responses, Anthropic Messages et Gemini generateContent.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['Texte', 'Appels d’outils', 'Contrôle des champs'],
       capabilities: [
         'Convertir localement messages texte et appels de fonction client terminés dans les 12 sens de conversion',

@@ -1,9 +1,11 @@
+import guides from '../guides/id';
 import ai from '../workbenches/ai/id';
 import core from '../workbenches/core/id';
 import crypto from '../workbenches/crypto/id';
 import type { AppMessages } from './en';
 
 const id: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — Alat Developer Lokal di Browser',
     siteDescription:
@@ -78,9 +80,8 @@ const id: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'Periksa, tanda tangani, dan verifikasi JWS, enkripsi atau dekripsi JWE, serta konversi kunci antara PEM dan JWK.',
-      metaTitle: 'Ruang Kerja JWT & JOSE — tools.fogapps.com',
-      metaDescription:
-        'Ruang kerja lokal sesuai RFC untuk JWT, JWS, JWE, dan JWK dengan Web Crypto browser, plus opsi eksplisit ambil URL JWKS.',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['Verifikasi & tanda tangan JWS', 'Enkripsi & dekripsi JWE', 'Studio Kunci & JWK'],
       capabilities: [
         'Periksa dan verifikasi token JWS ringkas (HS*, RS*, PS*, ES*, EdDSA) dengan kunci PEM, X.509, JWK, atau JWKS',
@@ -96,9 +97,8 @@ const id: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'Putar ulang tangkapan SSE event demi event dan susun kembali teks streaming dari OpenAI atau Anthropic.',
-      metaTitle: 'Penampil Stream SSE — tools.fogapps.com',
-      metaDescription:
-        'Periksa dan putar ulang tangkapan stream Server-Sent Events secara lokal di browser Anda.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['Linimasa event', 'Putar ulang lokal', 'Delta teks'],
       capabilities: [
         'Urai tangkapan UTF-8 Server-Sent Events yang ditempel atau diimpor sesuai pembingkaian WHATWG SSE',
@@ -112,9 +112,8 @@ const id: AppMessages = {
       navLabel: 'Diff Prompt',
       shortDescription:
         'Bandingkan prompt atau teks lain per baris atau per kata dengan sorotan lokal dan pengaturan spasi.',
-      metaTitle: 'Diff Prompt — tools.fogapps.com',
-      metaDescription:
-        'Bandingkan perubahan prompt dan teks per baris atau kata secara lokal di browser Anda.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['Diff baris & kata', 'Kontrol spasi', 'Salin hasil'],
       capabilities: [
         'Bandingkan dua prompt atau draf teks secara lokal per baris atau per kata dengan sorotan warna',
@@ -192,9 +191,8 @@ const id: AppMessages = {
       navLabel: 'Trace Agen',
       shortDescription:
         'Ikuti percakapan melalui pemanggilan alat, hasil, dan span. Filter galat dan periksa penggunaan token.',
-      metaTitle: 'Penampil Trace Agen — tools.fogapps.com',
-      metaDescription:
-        'Impor trace agen JSON atau JSONL secara lokal untuk memasangkan panggilan alat, memeriksa span, menyaring galat, dan mengecek penggunaan.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['Panggilan alat', 'Span', 'Penggunaan'],
       capabilities: [
         'Impor log JSON atau JSONL berisi pesan obrolan, pemanggilan alat, hasil, dan span secara lokal',
@@ -208,9 +206,8 @@ const id: AppMessages = {
       navLabel: 'Log MCP',
       shortDescription:
         'Periksa lalu lintas MCP terekam. Pasangkan permintaan dengan balasan dan bedakan galat alat dari galat protokol.',
-      metaTitle: 'Inspektor Log MCP — tools.fogapps.com',
-      metaDescription:
-        'Periksa log JSON-RPC Model Context Protocol terekam secara lokal dengan memasangkan permintaan, respons, dan skema alat.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'Skema input'],
       capabilities: [
         'Impor lalu lintas MCP terekam dalam JSON atau JSONL secara lokal tanpa terhubung ke server MCP aktif',
@@ -224,9 +221,8 @@ const id: AppMessages = {
       navLabel: 'Tokenizer',
       shortDescription:
         'Bandingkan jumlah token cl100k_base dan o200k_base serta lihat cara tiap pengodean memecah teks yang sama.',
-      metaTitle: 'Penghitung Token — tools.fogapps.com',
-      metaDescription:
-        'Bandingkan jumlah token BPE, potongan, dan ID token cl100k_base dan o200k_base secara lokal di Web Worker.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['ID Token', 'Byte UTF-8', 'Bandingkan'],
       capabilities: [
         'Jalankan tokenisasi BPE cl100k_base dan o200k_base secara lokal di dalam Web Worker khusus',
@@ -240,9 +236,8 @@ const id: AppMessages = {
       navLabel: 'Permintaan LLM',
       shortDescription:
         'Konversi permintaan antara OpenAI Chat Completions, Responses, Anthropic Messages, dan format SDK Gemini.',
-      metaTitle: 'Konverter Permintaan LLM — tools.fogapps.com',
-      metaDescription:
-        'Konversi JSON permintaan LLM secara lokal antara OpenAI Chat Completions, Responses, Anthropic Messages, dan Gemini generateContent.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['Teks', 'Panggilan alat', 'Pemeriksaan bidang'],
       capabilities: [
         'Konversi pesan teks dan panggilan fungsi klien yang selesai secara lokal ke seluruh 12 arah format',

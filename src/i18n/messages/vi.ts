@@ -1,9 +1,11 @@
+import guides from '../guides/vi';
 import ai from '../workbenches/ai/vi';
 import core from '../workbenches/core/vi';
 import crypto from '../workbenches/crypto/vi';
 import type { AppMessages } from './en';
 
 const vi: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — Công cụ lập trình chạy cục bộ',
     siteDescription:
@@ -78,9 +80,8 @@ const vi: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'Kiểm tra, ký và xác minh JWS, mã hóa hoặc giải mã JWE và chuyển đổi khóa giữa PEM và JWK.',
-      metaTitle: 'Công cụ JWT & JOSE — tools.fogapps.com',
-      metaDescription:
-        'Công cụ JWT, JWS, JWE và JWK chuẩn RFC chạy cục bộ bằng Web Crypto, hỗ trợ tải URL JWKS tường minh khi cần.',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['Xác minh & ký JWS', 'Mã hóa & giải mã JWE', 'Xưởng khóa & JWK'],
       capabilities: [
         'Kiểm tra và xác minh token JWS gọn (HS*, RS*, PS*, ES*, EdDSA) bằng khóa PEM, X.509, JWK hoặc JWKS',
@@ -96,9 +97,8 @@ const vi: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'Phát lại bản ghi SSE theo từng sự kiện và ghép lại văn bản truyền phát từ OpenAI hoặc Anthropic.',
-      metaTitle: 'Trình xem luồng SSE — tools.fogapps.com',
-      metaDescription:
-        'Kiểm tra và phát lại các bản ghi luồng Server-Sent Events cục bộ ngay trên trình duyệt.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['Dòng thời gian', 'Phát lại cục bộ', 'Đoạn văn bản'],
       capabilities: [
         'Phân tích bản ghi UTF-8 Server-Sent Events được dán hoặc nhập theo khung WHATWG SSE',
@@ -112,9 +112,8 @@ const vi: AppMessages = {
       navLabel: 'So sánh Prompt',
       shortDescription:
         'So sánh prompt hoặc văn bản khác theo dòng hoặc từ với tô sáng cục bộ và tùy chọn khoảng trắng.',
-      metaTitle: 'So sánh Prompt — tools.fogapps.com',
-      metaDescription:
-        'So sánh thay đổi trong prompt và văn bản theo dòng hoặc từ cục bộ ngay trên trình duyệt.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['So sánh dòng & từ', 'Tùy chọn khoảng trắng', 'Sao chép kết quả'],
       capabilities: [
         'So sánh cục bộ hai prompt hoặc bản nháp văn bản theo dòng hoặc từ với tô sáng màu rõ ràng',
@@ -192,9 +191,8 @@ const vi: AppMessages = {
       navLabel: 'Trace tác nhân',
       shortDescription:
         'Theo dõi hội thoại qua các lời gọi công cụ, kết quả và span. Lọc lỗi và kiểm tra mức tiêu thụ.',
-      metaTitle: 'Trình xem trace tác nhân — tools.fogapps.com',
-      metaDescription:
-        'Nhập trace tác nhân JSON hoặc JSONL cục bộ để ghép lời gọi công cụ, xem span, lọc lỗi và kiểm tra mức sử dụng.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['Lời gọi công cụ', 'Span', 'Tiêu thụ'],
       capabilities: [
         'Nhập cục bộ nhật ký JSON hoặc JSONL gồm tin nhắn, lời gọi công cụ, kết quả và span',
@@ -208,9 +206,8 @@ const vi: AppMessages = {
       navLabel: 'Nhật ký MCP',
       shortDescription:
         'Kiểm tra lưu lượng MCP đã ghi. Ghép yêu cầu với phản hồi và phân biệt lỗi công cụ với lỗi giao thức.',
-      metaTitle: 'Trình kiểm tra nhật ký MCP — tools.fogapps.com',
-      metaDescription:
-        'Kiểm tra nhật ký JSON-RPC Model Context Protocol đã ghi cục bộ, ghép yêu cầu với phản hồi và lược đồ công cụ.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'Lược đồ đầu vào'],
       capabilities: [
         'Nhập cục bộ lưu lượng MCP JSON hoặc JSONL đã ghi mà không cần kết nối tới máy chủ MCP trực tiếp',
@@ -224,9 +221,8 @@ const vi: AppMessages = {
       navLabel: 'Tokenizer',
       shortDescription:
         'So sánh số token của cl100k_base và o200k_base và xem từng bộ mã hóa tách cùng một văn bản ra sao.',
-      metaTitle: 'Bộ đếm Token — tools.fogapps.com',
-      metaDescription:
-        'So sánh số lượng token BPE, mảnh token và ID token của cl100k_base và o200k_base cục bộ trong Web Worker.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['ID Token', 'Byte UTF-8', 'So sánh'],
       capabilities: [
         'Chạy tách token BPE cl100k_base và o200k_base cục bộ bên trong Web Worker riêng biệt',
@@ -240,9 +236,8 @@ const vi: AppMessages = {
       navLabel: 'Yêu cầu LLM',
       shortDescription:
         'Chuyển đổi yêu cầu giữa OpenAI Chat Completions, Responses, Anthropic Messages và định dạng Gemini SDK.',
-      metaTitle: 'Chuyển đổi yêu cầu LLM — tools.fogapps.com',
-      metaDescription:
-        'Chuyển đổi JSON yêu cầu LLM cục bộ giữa OpenAI Chat Completions, Responses, Anthropic Messages và Gemini generateContent.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['Văn bản', 'Lời gọi công cụ', 'Kiểm tra trường'],
       capabilities: [
         'Chuyển đổi cục bộ tin nhắn văn bản và lời gọi hàm phía client đã hoàn tất theo đủ 12 chiều định dạng',
