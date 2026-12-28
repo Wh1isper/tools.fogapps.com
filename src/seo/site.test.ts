@@ -3,8 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { describe, expect, test } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { DebugWorkflow, ToolGuide } from '../components/WorkflowGuides';
 import { ALL_MESSAGES } from '../i18n/all-messages';
-import { SUPPORTED_LOCALES } from '../i18n/locale';
+import { SUPPORTED_LOCALES, buildToolsPath } from '../i18n/locale';
+import { TOOL_GUIDES, WORKFLOW_TOOLS, hasToolGuide } from '../tools/guides';
+import { serializeStructuredData } from './urls';
 import { TOOL_REGISTRY } from '../tools/registry';
 import {
   OFFLINE_SHELL_URL,
@@ -181,4 +186,78 @@ describe('16-language SEO metadata, sitemap, static HTML, 404, and offline shell
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+});
+
+
+test('every canonical route has localized JSON-LD referring to the same visible page and publisher', () => {
+  const rendered = getPublicRoutes();
+  for (const { locale, toolId, path } of rendered) {
+    const msg = ALL_MESSAGES[locale];
+    const html = renderRouteHtml(TEMPLATE_HTML, locale, toolId);
+    const scripts = [...html.matchAll(/<script id="fogapps-structured-data" type="application\/ld\+json">([^<]+)<\/script>/g)];
+    expect(scripts, path).toHaveLength(1);
+    const data = JSON.parse(scripts[0][1]);
+    expect(data['@context']).toBe('https://schema.org');
+    const [organization, creator, page, list] = data['@graph'];
+    expect(organization).toMatchObject({ '@type': 'Organization', name: 'FogApps', url: 'https://fogapps.com/' });
+    expect(creator).toMatchObject({ '@type': 'Person', name: 'Wh1isper', url: 'https://fogapps.com/', sameAs: [
+      'https://blog.wh1isper.top/', 'https://github.com/Wh1isper', 'https://x.com/wh1isper_',
+    ] });
+    expect(page).toMatchObject({
+      url: `https://tools.fogapps.com${path}`,
+      inLanguage: SUPPORTED_LOCALES.find((entry) => entry.id === locale)?.htmlLang,
+      publisher: { '@id': organization['@id'] },
+      creator: { '@id': creator['@id'] },
+    });
+    if (toolId) {
+      expect(page).toMatchObject({
+        '@type': 'WebApplication', name: msg.tools[toolId].title, description: msg.tools[toolId].metaDescription,
+        applicationCategory: 'DeveloperApplication', operatingSystem: 'Web', isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      });
+      expect(list).toBeUndefined();
+    } else {
+      expect(page).toMatchObject({ '@type': 'WebSite', name: msg.seo.siteTitle, description: msg.seo.siteDescription });
+      expect(list).toMatchObject({ '@type': 'ItemList', numberOfItems: 12 });
+      expect(list.itemListElement).toEqual(TOOL_REGISTRY.map(({ id }, index) => ({
+        '@type': 'ListItem', position: index + 1, item: {
+          '@type': 'WebApplication', url: `https://tools.fogapps.com${buildToolsPath(locale, id)}`,
+          name: msg.tools[id].title, description: msg.tools[id].shortDescription,
+        },
+      })));
+    }
+  }
+  expect(renderNotFoundHtml(TEMPLATE_HTML)).not.toContain('application/ld+json');
+  expect(renderOfflineShellHtml(TEMPLATE_HTML)).not.toContain('application/ld+json');
+});
+
+test('structured data preserves text while preventing script termination', () => {
+  const data = { text: '</script><SCRIPT>alert(1)</SCRIPT> $&' };
+  const encoded = serializeStructuredData(data);
+  expect(encoded).not.toContain('<');
+  expect(JSON.parse(encoded)).toEqual(data);
+});
+
+test('static localized hubs and owner pages share exact React guide markup and canonical links', () => {
+  for (const { id: locale } of SUPPORTED_LOCALES) {
+    const messages = ALL_MESSAGES[locale];
+    const hub = renderToStaticMarkup(createElement(DebugWorkflow, { locale, messages }));
+    expect(renderRouteHtml(TEMPLATE_HTML, locale, null)).toContain(hub);
+    expect(hub).toContain('id="llm-api-debugging"');
+    for (const tool of [...WORKFLOW_TOOLS, 'tokenizer'] as const) {
+      expect(hub).toContain(`href="${buildToolsPath(locale, tool)}"`);
+    }
+    for (const { id: tool } of TOOL_REGISTRY) {
+      if (!hasToolGuide(tool)) continue;
+      const markup = renderToStaticMarkup(createElement(ToolGuide, { locale, messages, tool }));
+      const html = renderRouteHtml(TEMPLATE_HTML, locale, tool);
+      expect(html).toContain(markup);
+      expect(html.indexOf('<h1')).toBeLessThan(html.indexOf('id="workbench-guide"'));
+      expect(markup).toMatch(/<pre dir="ltr" data-guide-example="input"[^>]*><code>[^<]+<\/code>/);
+      expect(markup).toMatch(/<pre dir="ltr" data-guide-example="output"[^>]*><code>[^<]+<\/code>/);
+      for (const next of TOOL_GUIDES[tool].next) {
+        expect(markup).toContain(`href="${buildToolsPath(locale, next)}"`);
+      }
+    }
+  }
 });

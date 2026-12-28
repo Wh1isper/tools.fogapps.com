@@ -9,6 +9,7 @@ import {
   type ToolId,
 } from '../tools/registry';
 import { ArrowRightIcon, PixelStarIcon, SearchIcon } from './Icons';
+import { DebugWorkflow } from './WorkflowGuides';
 
 interface HubPageProps {
   locale: LocaleId;
@@ -182,6 +183,8 @@ export function HubPage({
           )}
         </section>
       )}
+
+      {!query.trim() && <DebugWorkflow locale={locale} messages={messages} onNavigate={onNavigate} />}
 
       {/* Declarative Bento Tool Grid */}
       {filteredTools.length === 0 ? (

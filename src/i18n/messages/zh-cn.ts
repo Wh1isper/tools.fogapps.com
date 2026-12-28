@@ -1,9 +1,11 @@
+import guides from '../guides/zh-cn';
 import ai from '../workbenches/ai/zh-cn';
 import core from '../workbenches/core/zh-cn';
 import crypto from '../workbenches/crypto/zh-cn';
 import type { AppMessages } from './en';
 
 const zhCn: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — 纯本地开发者工具箱',
     siteDescription:
@@ -74,8 +76,8 @@ const zhCn: AppMessages = {
       title: 'JWT 与 JOSE 工作台',
       navLabel: 'JWT',
       shortDescription: '解析、签发和验证 JWS，加解密 JWE，生成密钥或在 PEM 与 JWK 之间转换。',
-      metaTitle: 'JWT 与 JOSE 工作台 — tools.fogapps.com',
-      metaDescription: '纯本地、遵循 RFC 标准的 JWT / JWS / JWE / JWK 工作台，基于浏览器 Web Crypto 实现，并支持显式拉取远程 JWKS。',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['JWS 验签与签发', 'JWE 加密与解密', '密钥与 JWK 工坊'],
       capabilities: [
         '使用 PEM、X.509 证书、JWK 或 JWKS 解析并校验紧凑 JWS（HS*、RS*、PS*、ES*、EdDSA）',
@@ -90,8 +92,8 @@ const zhCn: AppMessages = {
       title: 'SSE 流查看器',
       navLabel: 'SSE',
       shortDescription: '逐条回放 SSE 记录，从 OpenAI 或 Anthropic 的流式响应中还原文本。',
-      metaTitle: 'SSE 流查看器 — tools.fogapps.com',
-      metaDescription: '在浏览器本地查看、解析并回放捕获的服务端事件流（SSE）。',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['事件时间线', '本地回放', '文本增量'],
       capabilities: [
         '按 WHATWG SSE 帧格式在本地解析粘贴或导入的 UTF-8 事件流记录',
@@ -104,8 +106,8 @@ const zhCn: AppMessages = {
       title: '提示词对比',
       navLabel: '提示词对比',
       shortDescription: '在本地按行或按词比较提示词及其他文本，支持空白选项与高亮展示。',
-      metaTitle: '提示词对比 — tools.fogapps.com',
-      metaDescription: '在浏览器本地按行或按词对比提示词和文本差异。',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['行与词对比', '空白控制', '复制结果'],
       capabilities: [
         '在本地按行或按词对比两段提示词或文本草稿并高亮显示增删差异',
@@ -174,8 +176,8 @@ const zhCn: AppMessages = {
       title: 'Agent 轨迹查看器',
       navLabel: 'Agent 轨迹',
       shortDescription: '沿着对话记录查看每次工具调用的参数、结果与 Span，筛选报错并核对用量。',
-      metaTitle: 'Agent 轨迹查看器 — tools.fogapps.com',
-      metaDescription: '在本地导入 JSON 或 JSONL Agent 轨迹日志，配对工具调用、查看 Span、筛选错误并核对用量。',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['工具调用', 'Span', '用量'],
       capabilities: [
         '在本地导入 JSON 或 JSONL 格式的对话消息、工具调用、工具返回与 Span 日志',
@@ -188,8 +190,8 @@ const zhCn: AppMessages = {
       title: 'MCP 日志检查器',
       navLabel: 'MCP 日志',
       shortDescription: '导入 MCP 记录，按 ID 配对请求和响应，分辨工具执行失败与协议报错。',
-      metaTitle: 'MCP 日志检查器 — tools.fogapps.com',
-      metaDescription: '在本地解析录制的 Model Context Protocol JSON-RPC 日志，配对请求响应并核对工具入参 Schema。',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', '参数定义'],
       capabilities: [
         '在本地导入录制的 MCP JSON/JSONL 通信记录，无需连接实时 MCP 服务器',
@@ -202,8 +204,8 @@ const zhCn: AppMessages = {
       title: 'Token 计数与分词',
       navLabel: '分词器',
       shortDescription: '输入同一段提示词，对比 cl100k_base 和 o200k_base 的切分方式、Token 数量和 ID。',
-      metaTitle: 'Token 计数与分词 — tools.fogapps.com',
-      metaDescription: '在本地 Web Worker 中对比 cl100k_base 与 o200k_base 的 BPE Token 数量、片段切分与 ID 列表。',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['Token ID', 'UTF-8 字节', '编码对比'],
       capabilities: [
         '在独立本地 Web Worker 中并行运行 cl100k_base 与 o200k_base BPE 分词',
@@ -216,8 +218,8 @@ const zhCn: AppMessages = {
       title: '大模型请求格式转换',
       navLabel: '请求格式转换',
       shortDescription: '在 OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini SDK 之间转换请求格式。',
-      metaTitle: '大模型请求格式转换 — tools.fogapps.com',
-      metaDescription: '在浏览器本地互转 OpenAI Chat Completions、Responses、Anthropic Messages 与 Gemini generateContent SDK 请求。',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['文本', '工具调用', '字段检查'],
       capabilities: [
         '在四大主流协议的 12 个方向之间本地互转文本消息与已完成的客户端函数调用',

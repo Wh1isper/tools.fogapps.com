@@ -1,9 +1,11 @@
+import guides from '../guides/zh-tw';
 import ai from '../workbenches/ai/zh-tw';
 import core from '../workbenches/core/zh-tw';
 import crypto from '../workbenches/crypto/zh-tw';
 import type { AppMessages } from './en';
 
 const zhTw: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — 純本機開發者工具箱',
     siteDescription:
@@ -74,8 +76,8 @@ const zhTw: AppMessages = {
       title: 'JWT 與 JOSE 工作台',
       navLabel: 'JWT',
       shortDescription: '檢視、簽署與驗證 JWS，加解密 JWE，產生金鑰或在 PEM 與 JWK 之間轉換。',
-      metaTitle: 'JWT 與 JOSE 工作台 — tools.fogapps.com',
-      metaDescription: '純本機、遵循 RFC 標準的 JWT / JWS / JWE / JWK 工作台，採用瀏覽器 Web Crypto，並支援明確擷取遠端 JWKS。',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['JWS 驗簽與簽署', 'JWE 加密與解密', '金鑰與 JWK 工坊'],
       capabilities: [
         '以 PEM、X.509 憑證、JWK 或 JWKS 檢視並驗證精簡 JWS（HS*、RS*、PS*、ES*、EdDSA）',
@@ -90,8 +92,8 @@ const zhTw: AppMessages = {
       title: 'SSE 串流檢視器',
       navLabel: 'SSE',
       shortDescription: '逐筆重播 SSE 紀錄，從 OpenAI 或 Anthropic 的串流回應中還原文字。',
-      metaTitle: 'SSE 串流檢視器 — tools.fogapps.com',
-      metaDescription: '在瀏覽器本機檢視、解析並重播擷取的伺服器推送事件串流（SSE）。',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['事件時間軸', '本機重播', '文字增量'],
       capabilities: [
         '依照 WHATWG SSE 格式在本機解析貼上或匯入的 UTF-8 事件串流紀錄',
@@ -104,8 +106,8 @@ const zhTw: AppMessages = {
       title: '提示詞比對',
       navLabel: '提示詞比對',
       shortDescription: '於本機逐行或逐詞比較提示詞與文字差異，提供空白控制與高亮標記。',
-      metaTitle: '提示詞比對 — tools.fogapps.com',
-      metaDescription: '在瀏覽器本機逐行或逐詞比對提示詞與文字變更。',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['行與詞比對', '空白控制', '複製結果'],
       capabilities: [
         '在本機以行或詞為單位比對兩份提示詞或文字草稿並以色彩標記差異',
@@ -174,8 +176,8 @@ const zhTw: AppMessages = {
       title: 'Agent 軌跡檢視器',
       navLabel: 'Agent 軌跡',
       shortDescription: '沿著對話紀錄檢視每次工具呼叫的參數、結果與 Span，篩選錯誤並核對用量。',
-      metaTitle: 'Agent 軌跡檢視器 — tools.fogapps.com',
-      metaDescription: '於本機匯入 JSON 或 JSONL Agent 軌跡紀錄，配對工具呼叫、檢視 Span、篩選錯誤與查核用量。',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['工具呼叫', 'Span', '用量'],
       capabilities: [
         '在本機匯入 JSON 或 JSONL 格式的對話訊息、工具呼叫、工具回傳與 Span 紀錄',
@@ -188,8 +190,8 @@ const zhTw: AppMessages = {
       title: 'MCP 日誌檢查器',
       navLabel: 'MCP 日誌',
       shortDescription: '匯入 MCP 紀錄，依 ID 配對請求與回應，區分工具執行失敗與協定錯誤。',
-      metaTitle: 'MCP 日誌檢查器 — tools.fogapps.com',
-      metaDescription: '於本機檢查錄製的 Model Context Protocol JSON-RPC 日誌，配對請求回應並對照工具 Schema。',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', '參數定義'],
       capabilities: [
         '在本機匯入錄製的 MCP JSON／JSONL 流量，無須連線至即時 MCP 伺服器',
@@ -202,8 +204,8 @@ const zhTw: AppMessages = {
       title: 'Token 計數與分詞',
       navLabel: '分詞器',
       shortDescription: '輸入同一段提示詞，比較 cl100k_base 與 o200k_base 的切分方式、Token 數量與 ID。',
-      metaTitle: 'Token 計數與分詞 — tools.fogapps.com',
-      metaDescription: '於本機 Web Worker 比較 cl100k_base 與 o200k_base 的 BPE Token 數量、片段切分與 ID 清單。',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['Token ID', 'UTF-8 位元組', '編碼比較'],
       capabilities: [
         '在獨立本機 Web Worker 中平行執行 cl100k_base 與 o200k_base BPE 分詞',
@@ -216,8 +218,8 @@ const zhTw: AppMessages = {
       title: '大型語言模型請求轉換',
       navLabel: '請求格式轉換',
       shortDescription: '在 OpenAI Chat Completions、Responses、Anthropic Messages 與 Gemini SDK 之間轉換請求格式。',
-      metaTitle: '大型語言模型請求轉換 — tools.fogapps.com',
-      metaDescription: '於瀏覽器本機互轉 OpenAI Chat Completions、Responses、Anthropic Messages 與 Gemini generateContent SDK 請求。',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['文字', '工具呼叫', '欄位檢查'],
       capabilities: [
         '在四大協定全部 12 個轉換方向間本機互轉文字訊息與已完成之用戶端函式呼叫',

@@ -1,6 +1,7 @@
 import {
   SUPPORTED_LOCALES,
   buildToolsPath,
+  getLocaleMeta,
   type LocaleId,
 } from '../i18n/locale';
 import type { ShellMessages } from '../i18n/messages/en';
@@ -136,4 +137,71 @@ export function getPageSeo(
     alternates: [],
     robots: 'noindex',
   };
+}
+
+export const JSON_LD_ID = 'fogapps-structured-data';
+const publisherUrl = `${FOGAPPS_ORIGIN}/`;
+const publisherId = `${publisherUrl}#organization`;
+const creatorId = `${publisherUrl}#wh1isper`;
+
+export function getStructuredData(locale: LocaleId, toolId: ToolId | null, messages: ShellMessages) {
+  const url = buildCanonicalUrl(locale, toolId);
+  const inLanguage = getLocaleMeta(locale).htmlLang;
+  const publisher = { '@id': publisherId };
+  const creator = { '@id': creatorId };
+  const page = toolId ? {
+    '@type': 'WebApplication',
+    url,
+    inLanguage,
+    name: messages.tools[toolId].title,
+    description: messages.tools[toolId].metaDescription,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Web',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    publisher,
+    creator,
+  } : {
+    '@type': 'WebSite',
+    url,
+    inLanguage,
+    name: messages.seo.siteTitle,
+    description: messages.seo.siteDescription,
+    publisher,
+    creator,
+  };
+  const tools = {
+    '@type': 'ItemList',
+    '@id': `${url}#tools`,
+    numberOfItems: TOOL_REGISTRY.length,
+    itemListElement: TOOL_REGISTRY.map((tool, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      item: {
+        '@type': 'WebApplication',
+        url: buildCanonicalUrl(locale, tool.id),
+        name: messages.tools[tool.id].title,
+        description: messages.tools[tool.id].shortDescription,
+      },
+    })),
+  };
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Organization', '@id': publisherId, name: 'FogApps', url: publisherUrl },
+      {
+        '@type': 'Person',
+        '@id': creatorId,
+        name: 'Wh1isper',
+        url: publisherUrl,
+        sameAs: [BLOG_URL, 'https://github.com/Wh1isper', 'https://x.com/wh1isper_'],
+      },
+      page,
+      ...(toolId ? [] : [tools]),
+    ],
+  };
+}
+
+export function serializeStructuredData(value: unknown): string {
+  return JSON.stringify(value).replaceAll('<', '\\u003c');
 }

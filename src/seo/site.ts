@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { DebugWorkflow, ToolGuide } from '../components/WorkflowGuides';
 import { ALL_MESSAGES } from '../i18n/all-messages';
 import {
   SUPPORTED_LOCALES,
@@ -7,10 +10,12 @@ import {
   interpolate,
   type LocaleId,
 } from '../i18n/locale';
+import { hasToolGuide, JWT_TASKS } from '../tools/guides';
 import { TOOL_REGISTRY, findToolById, type ToolAccent, type ToolId } from '../tools/registry';
 import {
   BLOG_URL,
   FOGAPPS_ORIGIN,
+  JSON_LD_ID,
   OFFLINE_SHELL_URL,
   SITE_ORIGIN,
   SITEMAP_URL,
@@ -20,6 +25,8 @@ import {
   getPublicPaths,
   getPublicRoutes,
   getPublicUrls,
+  getStructuredData,
+  serializeStructuredData,
   type AlternateLink,
   type PageSeoMeta,
   type PublicRoute,
@@ -210,6 +217,7 @@ export function renderStaticFallbackHtml(locale: LocaleId, toolId: ToolId | null
             msg.hub.description,
           )}</p>
         </section>
+        ${renderToStaticMarkup(createElement(DebugWorkflow, { locale, messages: msg }))}
         <section aria-label="${escapeHtml(msg.hub.availableTools)}" class="grid grid-cols-1 gap-5 md:grid-cols-2">${cards}</section>
       </div>`,
       true,
@@ -219,7 +227,10 @@ export function renderStaticFallbackHtml(locale: LocaleId, toolId: ToolId | null
   const tool = findToolById(toolId)!;
   const toolCopy = msg.tools[toolId];
   const hubPath = buildToolsPath(locale, null);
-  const otherTools = TOOL_REGISTRY.filter((other) => other.id !== toolId);
+  const guideHtml = hasToolGuide(toolId)
+    ? renderToStaticMarkup(createElement(ToolGuide, { locale, messages: msg, tool: toolId }))
+    : '';
+  const otherTools = guideHtml ? [] : TOOL_REGISTRY.filter((other) => other.id !== toolId);
   const listHtml = toolCopy.capabilities
     .map((item) => `<li class="text-sm leading-relaxed text-ink-muted">${escapeHtml(item)}</li>`)
     .join('\n');
@@ -253,6 +264,9 @@ export function renderStaticFallbackHtml(locale: LocaleId, toolId: ToolId | null
       <p class="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink-muted">${escapeHtml(
         toolCopy.shortDescription,
       )}</p>
+      ${toolId === 'jwt' ? `<ul class="mt-4 flex flex-wrap gap-2 text-xs font-extrabold">${JWT_TASKS.map(
+        (task) => `<li id="jwt-${task}" class="border-2 border-ink bg-mist-panel px-2 py-1">${escapeHtml(msg.workbenches.jwt.tabs[task])}</li>`,
+      ).join('')}</ul>` : ''}
       <ul class="mt-5 list-disc space-y-2 ps-5">${listHtml}</ul>
       <p class="mt-5 font-mono text-xs text-ink-subtle">${escapeHtml(runtimeNote)}</p>
       <div class="mt-6 flex flex-wrap items-center gap-2.5 border-t-2 border-ink/15 pt-4">
@@ -261,7 +275,8 @@ export function renderStaticFallbackHtml(locale: LocaleId, toolId: ToolId | null
         )}</a>
         ${relatedHtml}
       </div>
-    </article>`,
+    </article>
+    ${guideHtml}`,
     true,
   );
 }
@@ -357,8 +372,12 @@ export function renderRouteHtml(
     );
   }
 
+  const jsonLd = serializeStructuredData(getStructuredData(locale, toolId, msg));
+  html = html.replace('</head>', () =>
+    `    <script id="${JSON_LD_ID}" type="application/ld+json">${jsonLd}</script>\n  </head>`,
+  );
   const fallbackMarkup = renderStaticFallbackHtml(locale, toolId);
-  html = html.replace('<div id="root"></div>', `<div id="root">${fallbackMarkup}</div>`);
+  html = html.replace('<div id="root"></div>', () => `<div id="root">${fallbackMarkup}</div>`);
 
   return html;
 }

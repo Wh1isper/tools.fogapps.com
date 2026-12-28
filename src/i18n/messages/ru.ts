@@ -1,9 +1,11 @@
+import guides from '../guides/ru';
 import ai from '../workbenches/ai/ru';
 import core from '../workbenches/core/ru';
 import crypto from '../workbenches/crypto/ru';
 import type { AppMessages } from './en';
 
 const ru: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — Локальные инструменты для разработчиков',
     siteDescription:
@@ -78,9 +80,8 @@ const ru: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'Проверяйте, подписывайте и верифицируйте JWS, шифруйте и расшифровывайте JWE, конвертируйте ключи PEM и JWK.',
-      metaTitle: 'JWT и JOSE — tools.fogapps.com',
-      metaDescription:
-        'Локальный инструмент JWT, JWS, JWE и JWK по RFC на базе Web Crypto с опциональной явной загрузкой JWKS URL.',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['Проверка и подпись JWS', 'Шифрование JWE', 'Студия ключей и JWK'],
       capabilities: [
         'Разбор и проверка компактных JWS-токенов (HS*, RS*, PS*, ES*, EdDSA) с ключами PEM, X.509, JWK или JWKS',
@@ -96,9 +97,8 @@ const ru: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'Воспроизводите запись SSE событие за событием и собирайте потоковый текст ответов OpenAI или Anthropic.',
-      metaTitle: 'Просмотр потоков SSE — tools.fogapps.com',
-      metaDescription:
-        'Анализируйте и воспроизводите записанные потоки Server-Sent Events локально в браузере.',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['Шкала событий', 'Локальный повтор', 'Дельты текста'],
       capabilities: [
         'Разбор вставленных или импортированных записей UTF-8 Server-Sent Events по спецификации WHATWG SSE',
@@ -112,9 +112,8 @@ const ru: AppMessages = {
       navLabel: 'Diff промптов',
       shortDescription:
         'Сравнивайте промпты и тексты по строкам или словам с локальной подсветкой и настройками пробелов.',
-      metaTitle: 'Сравнение промптов — tools.fogapps.com',
-      metaDescription:
-        'Локальное сравнение изменений в промптах и текстах по строкам или словам прямо в браузере.',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['По строкам и словам', 'Учёт пробелов', 'Копирование diff'],
       capabilities: [
         'Локальное сравнение двух промптов или черновиков по строкам или словам с цветовой подсветкой',
@@ -192,9 +191,8 @@ const ru: AppMessages = {
       navLabel: 'Трассы агента',
       shortDescription:
         'Прослеживайте диалог по вызовам инструментов, результатам и спанам. Фильтруйте ошибки и проверяйте расход.',
-      metaTitle: 'Просмотр трасс агента — tools.fogapps.com',
-      metaDescription:
-        'Локальный импорт трасс агента в JSON/JSONL для связывания вызовов инструментов, анализа спанов, фильтрации ошибок и подсчёта расхода.',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['Вызовы инструментов', 'Спаны', 'Расход'],
       capabilities: [
         'Локальный импорт записанных JSON и JSONL логов сообщений, вызовов инструментов, результатов и спанов',
@@ -208,9 +206,8 @@ const ru: AppMessages = {
       navLabel: 'Логи MCP',
       shortDescription:
         'Изучайте записанный трафик MCP. Сопоставляйте запросы с ответами и разделяйте ошибки протокола и инструментов.',
-      metaTitle: 'Инспектор логов MCP — tools.fogapps.com',
-      metaDescription:
-        'Локальный разбор JSON-RPC логов Model Context Protocol с сопоставлением запросов, ответов и схем инструментов.',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'Схемы ввода'],
       capabilities: [
         'Локальный импорт записанного трафика MCP в JSON или JSONL без подключения к живому MCP-серверу',
@@ -224,9 +221,8 @@ const ru: AppMessages = {
       navLabel: 'Токенизатор',
       shortDescription:
         'Сравнивайте число токенов cl100k_base и o200k_base и смотрите, как каждая кодировка разбивает один текст.',
-      metaTitle: 'Счётчик токенов — tools.fogapps.com',
-      metaDescription:
-        'Локальное сравнение количества токенов, фрагментов и ID BPE cl100k_base и o200k_base в Web Worker.',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['ID токенов', 'Байты UTF-8', 'Сравнение'],
       capabilities: [
         'Запуск BPE-токенизации cl100k_base и o200k_base локально в выделенном Web Worker',
@@ -240,9 +236,8 @@ const ru: AppMessages = {
       navLabel: 'LLM-запросы',
       shortDescription:
         'Конвертируйте запросы между OpenAI Chat Completions, Responses, Anthropic Messages и форматом Gemini SDK.',
-      metaTitle: 'Конвертер LLM-запросов — tools.fogapps.com',
-      metaDescription:
-        'Локальная конвертация JSON-запросов LLM между OpenAI Chat Completions, Responses, Anthropic Messages и Gemini generateContent.',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['Текст', 'Вызовы инструментов', 'Проверка полей'],
       capabilities: [
         'Локальная конвертация текстовых сообщений и завершённых клиентских вызовов функций по всем 12 направлениям',

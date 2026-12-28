@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { getLocaleMeta } from '../i18n/locale';
 import type { TokenizerWorkbenchMessages } from '../i18n/workbenches/ai/types';
 import type { CommonMessages } from '../i18n/workbenches/core/types';
-import { TokenizerClient } from '../lib/tokenizer-client';
+import { createTokenizerClient } from '../lib/create-tokenizer-client';
+import type { TokenizerClient } from '../lib/tokenizer-client';
 import {
   MAX_INPUT_BYTES,
   MAX_PIECES,
@@ -107,14 +108,7 @@ export default function TokenizerTool({ locale, messages }: ToolViewProps) {
     }
     setStatus('loading');
     const timer = window.setTimeout(() => {
-      const client =
-        clientRef.current ??
-        new TokenizerClient(
-          () =>
-            new Worker(new URL('../lib/tokenizer.worker.ts', import.meta.url), {
-              type: 'module',
-            }),
-        );
+      const client = clientRef.current ?? createTokenizerClient();
       clientRef.current = client;
       client.run(text, (outcome) => {
         if (request !== requestRef.current) return;

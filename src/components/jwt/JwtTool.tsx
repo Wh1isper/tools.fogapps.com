@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createSampleJws, type JwsAlgorithm, type SecretEncoding } from '../../lib/jwt';
+import { JWT_TASKS } from '../../tools/guides';
 import type { ToolViewProps } from '../../tools/views';
 import { PixelJwtIcon } from '../Icons';
 import { InspectVerifyTab } from './InspectVerifyTab';
@@ -7,13 +8,15 @@ import { JweTab, type JweDecryptPrefill } from './JweTab';
 import { KeyStudioTab } from './KeyStudioTab';
 import { SignEncodeTab, type SignPrefill } from './SignEncodeTab';
 
-type JwtTabId = 'inspect' | 'sign' | 'jwe' | 'keys';
+type JwtTabId = (typeof JWT_TASKS)[number];
 
 export function JwtTool({ messages }: ToolViewProps) {
   const jwt = messages.workbenches.jwt;
   const base64Errors = messages.workbenches.base64.errors;
   const common = messages.workbenches.common;
   const [activeTab, setActiveTab] = useState<JwtTabId>('inspect');
+  const unlinkedTab = useRef<JwtTabId>('inspect');
+  const fromTaskLink = useRef(false);
 
   // Shared Inspect & Verify state so handoffs are instant
   const [inspectToken, setInspectToken] = useState<string>('');
@@ -23,6 +26,23 @@ export function JwtTool({ messages }: ToolViewProps) {
   // Handoff triggers
   const [signPrefill, setSignPrefill] = useState<SignPrefill | null>(null);
   const [jweDecryptPrefill, setJweDecryptPrefill] = useState<JweDecryptPrefill | null>(null);
+
+  useEffect(() => {
+    function showLinkedTab() {
+      const tab = JWT_TASKS.find((id) => window.location.hash === `#jwt-${id}`);
+      if (tab) {
+        fromTaskLink.current = true;
+        setActiveTab(tab);
+        document.getElementById(`jwt-${tab}`)?.scrollIntoView({ block: 'nearest' });
+      } else if (fromTaskLink.current) {
+        fromTaskLink.current = false;
+        setActiveTab(unlinkedTab.current);
+      }
+    }
+    showLinkedTab();
+    window.addEventListener('hashchange', showLinkedTab);
+    return () => window.removeEventListener('hashchange', showLinkedTab);
+  }, []);
 
   // Load a live valid HS256 demo token on first mount so the workbench opens ready to inspect
   useEffect(() => {
@@ -38,9 +58,19 @@ export function JwtTool({ messages }: ToolViewProps) {
     };
   }, []);
 
+  function selectTab(tab: JwtTabId) {
+    unlinkedTab.current = tab;
+    if (fromTaskLink.current) {
+      fromTaskLink.current = false;
+      const { pathname, search } = window.location;
+      window.history.replaceState(window.history.state, '', pathname + search);
+    }
+    setActiveTab(tab);
+  }
+
   function handleOpenJweDecrypt(jweToken: string) {
     setJweDecryptPrefill({ id: Date.now(), token: jweToken });
-    setActiveTab('jwe');
+    selectTab('jwe');
   }
 
   function handleSendToVerify(
@@ -51,13 +81,13 @@ export function JwtTool({ messages }: ToolViewProps) {
     setInspectToken(token);
     setInspectVerifyKey(verifyKey);
     setInspectSecretEncoding(secretEncoding);
-    setActiveTab('inspect');
+    selectTab('inspect');
   }
 
   function handleInspectNestedJws(jwsToken: string) {
     setInspectToken(jwsToken);
     setInspectVerifyKey('');
-    setActiveTab('inspect');
+    selectTab('inspect');
   }
 
   function handleUseInSign(params: {
@@ -70,13 +100,13 @@ export function JwtTool({ messages }: ToolViewProps) {
     kid?: string;
   }) {
     setSignPrefill({ id: Date.now(), ...params });
-    setActiveTab('sign');
+    selectTab('sign');
   }
 
   function handleUseInVerify(verifyKey: string, secretEncoding: SecretEncoding) {
     setInspectVerifyKey(verifyKey);
     setInspectSecretEncoding(secretEncoding);
-    setActiveTab('inspect');
+    selectTab('inspect');
   }
 
   const tabs: readonly { id: JwtTabId; label: string; activeBg: string }[] = [
@@ -126,9 +156,10 @@ export function JwtTool({ messages }: ToolViewProps) {
                 key={tab.id}
                 type="button"
                 role="tab"
+                id={`jwt-${tab.id}`}
                 data-testid={`jwt-tab-${tab.id}`}
                 aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
                 className={`neo-btn-sm flex min-w-0 cursor-pointer items-center justify-center px-2.5 py-2 text-center text-xs leading-snug font-extrabold break-words text-ink sm:px-3.5 sm:text-[13px] sm:whitespace-nowrap ${
                   active ? tab.activeBg : 'bg-white hover:bg-mist-panel'
                 }`}

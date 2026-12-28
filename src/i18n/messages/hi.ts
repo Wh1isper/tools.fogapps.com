@@ -1,9 +1,11 @@
+import guides from '../guides/hi';
 import ai from '../workbenches/ai/hi';
 import core from '../workbenches/core/hi';
 import crypto from '../workbenches/crypto/hi';
 import type { AppMessages } from './en';
 
 const hi: AppMessages = {
+  guides,
   seo: {
     siteTitle: 'tools.fogapps.com — स्थानीय डेवलपर टूल',
     siteDescription:
@@ -78,9 +80,8 @@ const hi: AppMessages = {
       navLabel: 'JWT',
       shortDescription:
         'JWS की जांच, साइन और सत्यापन करें, JWE एन्क्रिप्ट या डिक्रिप्ट करें और PEM व JWK के बीच कुंजियां बदलें।',
-      metaTitle: 'JWT और JOSE वर्कबेंच — tools.fogapps.com',
-      metaDescription:
-        'ब्राउज़र Web Crypto पर आधारित स्थानीय RFC-अनुरूप JWT, JWS, JWE और JWK वर्कबेंच, वैकल्पिक स्पष्ट JWKS URL फ़ेच के साथ।',
+      metaTitle: guides.tools.jwt.title,
+      metaDescription: guides.tools.jwt.task,
       highlights: ['JWS जांच और साइन', 'JWE एन्क्रिप्शन', 'कुंजी और JWK स्टूडियो'],
       capabilities: [
         'PEM, X.509, JWK या JWKS कुंजियों से कॉम्पैक्ट JWS टोकन (HS*, RS*, PS*, ES*, EdDSA) की जांच और सत्यापन',
@@ -96,9 +97,8 @@ const hi: AppMessages = {
       navLabel: 'SSE',
       shortDescription:
         'SSE कैप्चर को एक-एक इवेंट करके दोबारा चलाएं और OpenAI या Anthropic का स्ट्रीम टेक्स्ट पुनः बनाएं।',
-      metaTitle: 'SSE स्ट्रीम व्यूअर — tools.fogapps.com',
-      metaDescription:
-        'कैप्चर की गई Server-Sent Events स्ट्रीम को अपने ब्राउज़र में स्थानीय रूप से जांचें और दोबारा चलाएं।',
+      metaTitle: guides.tools.sse.title,
+      metaDescription: guides.tools.sse.task,
       highlights: ['इवेंट टाइमलाइन', 'स्थानीय रीप्ले', 'टेक्स्ट डेल्टा'],
       capabilities: [
         'WHATWG SSE फ़्रेमिंग के अनुसार पेस्ट या इम्पोर्ट किए गए UTF-8 Server-Sent Events कैप्चर को पार्स करें',
@@ -112,9 +112,8 @@ const hi: AppMessages = {
       navLabel: 'प्रॉम्प्ट Diff',
       shortDescription:
         'प्रॉम्प्ट या अन्य टेक्स्ट की पंक्ति या शब्द के अनुसार स्थानीय हाइलाइट और रिक्त-स्थान विकल्पों के साथ तुलना करें।',
-      metaTitle: 'प्रॉम्प्ट अंतर — tools.fogapps.com',
-      metaDescription:
-        'अपने ब्राउज़र में स्थानीय रूप से पंक्ति या शब्द के अनुसार प्रॉम्प्ट और टेक्स्ट बदलावों की तुलना करें।',
+      metaTitle: guides.tools['prompt-diff'].title,
+      metaDescription: guides.tools['prompt-diff'].task,
       highlights: ['पंक्ति और शब्द अंतर', 'रिक्त-स्थान विकल्प', 'परिणाम कॉपी करें'],
       capabilities: [
         'रंग-कोडित हाइलाइट के साथ दो प्रॉम्प्ट या टेक्स्ट ड्राफ़्ट की स्थानीय रूप से पंक्ति या शब्द स्तर पर तुलना करें',
@@ -192,9 +191,8 @@ const hi: AppMessages = {
       navLabel: 'एजेंट ट्रेस',
       shortDescription:
         'टूल कॉल, परिणामों और स्पैन के ज़रिए बातचीत को ट्रैक करें। त्रुटियां फ़िल्टर करें और उपयोग जांचें।',
-      metaTitle: 'एजेंट ट्रेस व्यूअर — tools.fogapps.com',
-      metaDescription:
-        'टूल कॉल जोड़ने, स्पैन जांचने, त्रुटियां फ़िल्टर करने और टोकन उपयोग देखने के लिए JSON या JSONL एजेंट ट्रेस स्थानीय रूप से इम्पोर्ट करें।',
+      metaTitle: guides.tools.trace.title,
+      metaDescription: guides.tools.trace.task,
       highlights: ['टूल कॉल', 'स्पैन', 'उपयोग'],
       capabilities: [
         'रिकॉर्ड किए गए JSON या JSONL चैट संदेश, टूल कॉल, परिणाम और स्पैन लॉग स्थानीय रूप से इम्पोर्ट करें',
@@ -208,9 +206,8 @@ const hi: AppMessages = {
       navLabel: 'MCP लॉग',
       shortDescription:
         'रिकॉर्ड किए गए MCP ट्रैफ़िक की जांच करें। अनुरोधों को उत्तरों से मिलाएं और टूल व प्रोटोकॉल त्रुटियों में अंतर करें।',
-      metaTitle: 'MCP लॉग इंस्पेक्टर — tools.fogapps.com',
-      metaDescription:
-        'अनुरोधों को प्रतिक्रियाओं और टूल स्कीमा के साथ जोड़ते हुए Model Context Protocol JSON-RPC लॉग की स्थानीय जांच करें।',
+      metaTitle: guides.tools.mcp.title,
+      metaDescription: guides.tools.mcp.task,
       highlights: ['tools/list', 'tools/call', 'इनपुट स्कीमा'],
       capabilities: [
         'लाइव MCP सर्वर से जुड़े बिना रिकॉर्ड किए गए MCP JSON या JSONL ट्रैफ़िक को स्थानीय रूप से इम्पोर्ट करें',
@@ -224,9 +221,8 @@ const hi: AppMessages = {
       navLabel: 'टोकनाइज़र',
       shortDescription:
         'cl100k_base और o200k_base टोकन गिनती की तुलना करें और देखें कि प्रत्येक एन्कोडिंग टेक्स्ट को कैसे बांटती है।',
-      metaTitle: 'टोकन काउंटर — tools.fogapps.com',
-      metaDescription:
-        'Web Worker में स्थानीय रूप से cl100k_base और o200k_base BPE टोकन गिनती, टुकड़ों और टोकन ID की तुलना करें।',
+      metaTitle: guides.tools.tokenizer.title,
+      metaDescription: guides.tools.tokenizer.task,
       highlights: ['टोकन ID', 'UTF-8 बाइट्स', 'तुलना'],
       capabilities: [
         'समर्पित Web Worker में स्थानीय रूप से cl100k_base और o200k_base BPE टोकनाइज़ेशन चलाएं',
@@ -240,9 +236,8 @@ const hi: AppMessages = {
       navLabel: 'LLM अनुरोध',
       shortDescription:
         'OpenAI Chat Completions, Responses, Anthropic Messages और Gemini SDK प्रारूपों के बीच अनुरोध बदलें।',
-      metaTitle: 'LLM अनुरोध कन्वर्टर — tools.fogapps.com',
-      metaDescription:
-        'OpenAI Chat Completions, Responses, Anthropic Messages और Gemini generateContent SDK के बीच LLM अनुरोध JSON स्थानीय रूप से बदलें।',
+      metaTitle: guides.tools.messages.title,
+      metaDescription: guides.tools.messages.task,
       highlights: ['टेक्स्ट', 'टूल कॉल', 'फ़ील्ड जांच'],
       capabilities: [
         'सभी 12 प्रारूप दिशाओं में टेक्स्ट संदेशों और पूर्ण क्लाइंट फ़ंक्शन कॉल को स्थानीय रूप से परिवर्तित करें',
